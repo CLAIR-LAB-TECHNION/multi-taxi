@@ -1061,11 +1061,11 @@ class MultiTaxiEnv(ParallelEnv):
             return
 
         # sort passengers to ensure that we always drop off the passenger with the lowest ID
-        riders = sorted(taxi.passengers, key=lambda passenger: passenger.id)
+        taxi_passengers_by_id = sorted(taxi.passengers, key=lambda passenger: passenger.id)
 
         # assume intermediate dropoff and fix if final dropoff
         infos[taxi.name]['dropped_passenger_at_destination'] = False
-        for p in riders:
+        for p in taxi_passengers_by_id:
             if p.location == p.destination and self.__passenger_can_be_dropped_off(p, passengers):
                 infos[taxi.name]['dropped_passenger_at_destination'] = True
                 taxi.drop_off(p)
@@ -1074,7 +1074,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         if not infos[taxi.name]['dropped_passenger_at_destination']:
             # no passenger can be delivered. riders at their destination are blocked by the dropoff order
-            p = next((p for p in riders if p.location != p.destination), None)
+            p = next((p for p in taxi_passengers_by_id if p.location != p.destination), None)
             if self.no_intermediate_dropoff or p is None:  # bad dropoff action
                 infos[taxi.name]['dropoff_success'] = False  # dropoff failure
                 self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
