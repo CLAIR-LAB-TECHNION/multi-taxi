@@ -3,18 +3,18 @@ import pytest
 from multi_taxi import single_taxi_v0
 
 
-@pytest.mark.parametrize('specify, dropoff_order, p0_arrived, p2_at_destination, action, arrived, riders', [
-    (True, [0, 1], True, True, 'dropoff1', {0, 1}, {2}),  # order satisfied
-    (True, [0, 1], False, True, 'dropoff1', set(), {1, 2}),  # passenger 0 not delivered yet
-    (True, [0, 1, 2], False, False, 'dropoff2', set(), {1}),  # intermediate dropoff ignores the order
-    (False, [0, 1], True, True, 'dropoff', {0, 1}, {2}),  # order checked against passenger 0, not the taxi's first rider
-    (False, [0, 1, 2], False, True, 'dropoff', set(), {1, 2}),  # all riders blocked
-    (False, [0, 1], False, False, 'dropoff', set(), {1}),  # blocked rider stays, other rider dropped elsewhere
+@pytest.mark.parametrize('action, dropoff_order, p0_arrived, p2_at_destination, arrived, riders', [
+    ('dropoff1', [0, 1], True, True, {0, 1}, {2}),  # order satisfied
+    ('dropoff1', [0, 1], False, True, set(), {1, 2}),  # passenger 0 not delivered yet
+    ('dropoff2', [0, 1, 2], False, False, set(), {1}),  # intermediate dropoff ignores the order
+    ('dropoff', [0, 1], True, True, {0, 1}, {2}),  # order checked against passenger 0, not the taxi's first rider
+    ('dropoff', [0, 1, 2], False, True, set(), {1, 2}),  # all riders blocked
+    ('dropoff', [0, 1], False, False, set(), {1}),  # blocked rider stays, other rider dropped elsewhere
 ])
-def test_dropoff_order(specify, dropoff_order, p0_arrived, p2_at_destination, action, arrived, riders):
-    env = single_taxi_v0.gym_env(num_passengers=3, dropoff_order=dropoff_order, specify_passenger_dropoff=specify)
+def test_dropoff_order(action, dropoff_order, p0_arrived, p2_at_destination, arrived, riders):
+    env = single_taxi_v0.gym_env(num_passengers=3, dropoff_order=dropoff_order,
+                                 specify_passenger_dropoff=action != 'dropoff')
     env.reset()
-    action_meanings = env.unwrapped.get_action_meanings()
 
     # taxi at (0, 0) carries passengers 1 and 2. passenger 1's destination is (0, 0)
     s = env.state()
@@ -31,7 +31,7 @@ def test_dropoff_order(specify, dropoff_order, p0_arrived, p2_at_destination, ac
         taxi.pick_up(p)
     env.unwrapped.set_state(s)
 
-    info = env.step([a for a in action_meanings if action_meanings[a] == action][0])[-1]
+    info = env.step(env.unwrapped.get_action_map()[action])[-1]
     s = env.state()
     assert info['dropoff_success'] == (riders != {1, 2})
     assert {p.id for p in s.passengers if p.arrived} == arrived

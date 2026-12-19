@@ -1074,12 +1074,11 @@ class MultiTaxiEnv(ParallelEnv):
 
         if not infos[taxi.name]['dropped_passenger_at_destination']:
             # no passenger can be delivered. riders at their destination are blocked by the dropoff order
-            not_at_destination = [p for p in riders if p.location != p.destination]
-            if self.no_intermediate_dropoff or not not_at_destination:  # bad dropoff action
+            p = next((p for p in riders if p.location != p.destination), None)
+            if self.no_intermediate_dropoff or p is None:  # bad dropoff action
                 infos[taxi.name]['dropoff_success'] = False  # dropoff failure
                 self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
             else:  # intermediate dropoff of the lowest-ID passenger not at its destination
-                p = not_at_destination[0]
                 taxi.drop_off(p)
                 self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
 
