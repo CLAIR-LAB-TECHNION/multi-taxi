@@ -2,6 +2,7 @@ import pytest
 from pettingzoo.test import api_test, parallel_api_test
 
 from multi_taxi import multi_taxi_v0
+from multi_taxi.wrappers import FixedTaxiStartLocationsWrapper
 from .common import test_env_cfgs
 
 NUM_CYCLES = 1000
@@ -17,6 +18,11 @@ def test_aec_api(env_name, env_cfg):
 @pytest.mark.parametrize(['env_name', 'env_cfg'], test_env_cfgs.items())
 def test_parallel_api(env_name, env_cfg):
     __multi_seed_api_test(multi_taxi_v0.parallel_env, env_name, env_cfg, parallel_api_test)
+
+
+def test_fixed_locations_parallel_api():
+    env = FixedTaxiStartLocationsWrapper(multi_taxi_v0.parallel_env(), 1, 2)
+    parallel_api_test(env, num_cycles=1)
 
 
 def __multi_seed_api_test(env_init, name, cfg, pz_test):
