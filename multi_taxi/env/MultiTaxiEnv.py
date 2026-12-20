@@ -767,27 +767,18 @@ class MultiTaxiEnv(ParallelEnv):
                                    [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
 
     def __fix_passenger_at_destination(self, start_locations, dest_locations):
-        # check that all passenger start and dest are different
-        if self.num_passengers == 1 and np.all(start_locations == dest_locations):  # single passenger, keep sampling
-            while np.all(start_locations == dest_locations):
+        """Resample destinations until no passenger starts at its own destination.
+
+        Distinct destinations are resampled together. Otherwise only those of passengers at their destination are.
+        """
+        at_dest = np.all(start_locations == dest_locations, axis=1)
+        while at_dest.any():
+            if self.distinct_passenger_dropoffs:
                 dest_locations = self.domain_map.sample_free_locations(self.num_passengers, rng=self.__np_random)
-
-            return start_locations, dest_locations
-        else:  # multiple passengers, swap distinct destination with some other one
-            duplicate_locations_passenger = []
-            for i, (s, d) in enumerate(zip(start_locations, dest_locations)):
-                if np.all(s == d):
-                    duplicate_locations_passenger.append(i)
-
-            for i in duplicate_locations_passenger:  # swap duplicate dest with some other destination
-                if self.distinct_passenger_dropoffs:
-                    if np.all(start_locations[i] == dest_locations[i]):  # check that it wasn't already swapped
-                        tmp = dest_locations[i - 1]
-                        dest_locations[i - 1] = dest_locations[i]
-                        dest_locations[i] = tmp
-                else:
-                    while np.all(start_locations[i] == dest_locations[i]):
-                        dest_locations[i] = self.domain_map.sample_free_locations(n=None, rng=self.__np_random)
+            else:
+                dest_locations[at_dest] = self.domain_map.sample_free_locations(at_dest.sum(), distinct=False,
+                                                                                rng=self.__np_random)
+            at_dest = np.all(start_locations == dest_locations, axis=1)
 
         return start_locations, dest_locations
 
@@ -989,7 +980,7 @@ class MultiTaxiEnv(ParallelEnv):
             return  # cannot add passenger. done with action
 
         # get passenger id for pickup
-        passenger_id = int(action[-1])
+        passenger_id = int(action.removeprefix(Action.PICKUP.value))
 
         for p in passengers:
             if (p.id == passenger_id and p.location == taxi.location and
@@ -1033,21 +1024,19 @@ class MultiTaxiEnv(ParallelEnv):
         infos[taxi.name]['dropoff_success'] = False
 
         # get passenger id for pickup
-        passenger_id = int(action[-1])
+        passenger_id = int(action.removeprefix(Action.DROPOFF.value))
 
         for p in taxi.passengers:
             if p.id == passenger_id:
-                taxi.drop_off(p)
-                infos[taxi.name]['dropoff_success'] = True
-                if p.arrived:  # final dropoff
-                    self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
-                    infos[taxi.name]['dropped_passenger_at_destination'] = True
-
-                # # bad intermediate dropoff or passenger cannot be dropped off due to order
-                elif self.no_intermediate_dropoff or self.__passenger_can_be_dropped_off(p, passengers):
-                    taxi.pick_up(p)  # undo dropoff
-                    infos[taxi.name]['dropoff_success'] = False  # mark as failure
-                else:  # intermediate dropoff
+                if p.location == p.destination:  # final dropoff, only if allowed by the dropoff order
+                    if self.__passenger_can_be_dropped_off(p, passengers):
+                        taxi.drop_off(p)
+                        infos[taxi.name]['dropoff_success'] = True
+                        self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
+                        infos[taxi.name]['dropped_passenger_at_destination'] = True
+                elif not self.no_intermediate_dropoff:  # intermediate dropoff
+                    taxi.drop_off(p)
+                    infos[taxi.name]['dropoff_success'] = True
                     infos[taxi.name]['dropped_passenger_at_destination'] = False
                     self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
                 break  # passenger found. no need to continue
@@ -1065,11 +1054,11 @@ class MultiTaxiEnv(ParallelEnv):
             return
 
         # sort passengers to ensure that we always drop off the passenger with the lowest ID
-        passengers = sorted(taxi.passengers, key=lambda passenger: passenger.id)
+        taxi_passengers_by_id = sorted(taxi.passengers, key=lambda passenger: passenger.id)
 
         # assume intermediate dropoff and fix if final dropoff
         infos[taxi.name]['dropped_passenger_at_destination'] = False
-        for p in passengers:
+        for p in taxi_passengers_by_id:
             if p.location == p.destination and self.__passenger_can_be_dropped_off(p, passengers):
                 infos[taxi.name]['dropped_passenger_at_destination'] = True
                 taxi.drop_off(p)
@@ -1077,12 +1066,12 @@ class MultiTaxiEnv(ParallelEnv):
                 break
 
         if not infos[taxi.name]['dropped_passenger_at_destination']:
-            # no passengers at their destination
-            if self.no_intermediate_dropoff:  # bad dropoff action
+            # no passenger can be delivered. riders at their destination are blocked by the dropoff order
+            p = next((p for p in taxi_passengers_by_id if p.location != p.destination), None)
+            if self.no_intermediate_dropoff or p is None:  # bad dropoff action
                 infos[taxi.name]['dropoff_success'] = False  # dropoff failure
                 self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
-            else:  # intermediate dropoff of the passenger with the lowest ID
-                p = passengers[0]
+            else:  # intermediate dropoff of the lowest-ID passenger not at its destination
                 taxi.drop_off(p)
                 self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
 
@@ -1193,6 +1182,11 @@ class MultiTaxiEnv(ParallelEnv):
             dim_vec.append(self.max_fuel[taxi_name] + 1)
             observations.append(SymbolicObservation.REMAINING_FUEL.value)
 
+        # remaining steps info
+        if not self.infinite_steps[taxi_name]:
+            dim_vec.append(self.max_steps[taxi_name] + 1)
+            observations.append(SymbolicObservation.REMAINING_STEPS.value)
+
         # engine control info
         if self.has_engine_control[taxi_name]:
             dim_vec.append(2)
@@ -1217,6 +1211,11 @@ class MultiTaxiEnv(ParallelEnv):
                 if not self.infinite_fuel[name]:
                     dim_vec.append(self.max_fuel[name] + 1)
                     observations.append(SymbolicObservation.OTHER_REMAINING_FUEL.value.format(name=name))
+
+                # remaining steps info
+                if not self.infinite_steps[name]:
+                    dim_vec.append(self.max_steps[name] + 1)
+                    observations.append(SymbolicObservation.OTHER_REMAINING_STEPS.value.format(name=name))
 
                 if self.has_engine_control[name]:
                     dim_vec.append(2)
@@ -1341,6 +1340,10 @@ class MultiTaxiEnv(ParallelEnv):
         if not self.infinite_fuel[taxi_name]:
             obs.append(cur_taxi.fuel)
 
+        # remaining steps info
+        if not self.infinite_steps[taxi_name]:
+            obs.append(cur_taxi.max_steps - cur_taxi.n_steps)
+
         # engine control
         if self.has_engine_control[taxi_name]:
             obs.append(cur_taxi.engine_on)
@@ -1360,6 +1363,10 @@ class MultiTaxiEnv(ParallelEnv):
                 # fuel info
                 if not self.infinite_fuel[other_taxi.name]:
                     obs.append(other_taxi.fuel)
+
+                # remaining steps info
+                if not self.infinite_steps[other_taxi.name]:
+                    obs.append(other_taxi.max_steps - other_taxi.n_steps)
 
                 # engine control
                 if self.has_engine_control[other_taxi.name]:
