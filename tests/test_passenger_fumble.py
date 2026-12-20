@@ -4,11 +4,12 @@ from multi_taxi import multi_taxi_v0
 from multi_taxi.utils.types import Event
 
 
-@pytest.mark.parametrize('pickup_only', [True, False])
-def test_objective_reward_matches_outcome_when_taxi_dies(pickup_only):
+@pytest.mark.parametrize('pickup_only, num_passengers', [(True, 1), (False, 1), (False, 2)])
+def test_objective_reward_matches_outcome_when_taxi_dies(pickup_only, num_passengers):
     # the taxi spends its last unit of fuel and dies. with pickup_only it picks up the last passenger on that step.
     # otherwise it reaches its rider's destination
-    env = multi_taxi_v0.parallel_env(pickup_only=pickup_only, passenger_fumble=True, max_fuel=1)
+    env = multi_taxi_v0.parallel_env(pickup_only=pickup_only, passenger_fumble=True, max_fuel=1,
+                                     num_passengers=num_passengers, dropoff_order=[1, 0] if num_passengers == 2 else [])
     env.reset()
     s = env.state()
     s.taxis[0].location = s.passengers[0].location = (0, 0)
@@ -22,5 +23,9 @@ def test_objective_reward_matches_outcome_when_taxi_dies(pickup_only):
     events, achieved = infos['taxi_0']['events'], env.unwrapped.objective_achieved()
 
     assert not env.state().passengers[0].in_taxi
+    if not pickup_only:
+        assert env.state().passengers[0].arrived
+        assert achieved == (num_passengers == 1)
+        assert Event.FINAL_DROPOFF not in events
     assert (Event.OBJECTIVE in events) == achieved
     assert (Event.STUCK_WITHOUT_FUEL in events) != achieved
