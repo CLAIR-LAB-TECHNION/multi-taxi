@@ -201,11 +201,12 @@ class MultiTaxiEnv(ParallelEnv):
                           if we have 3 passengers and a pickup order of [1, 0], then passenger 0 can only be picked up
                           after passenger 1 has been picked up, and passenger 2 can be picked up regardless of any other
                           passenger's status.
-            dropoff_order: a list of passenger IDs (zero-indexed) that enforces the order in which these passengers can
-                           be dropped off at their destination. Passengers not included in the list may be dropped off
-                           at their destination at any time. For example, if we have 3 passengers and a dropoff order of
-                           [1, 0], then passenger 0 can only be delivered at its destination after passenger 1 has been
-                           delivered, and passenger 3 can be delivered regardless of any other passenger's status.
+            dropoff_order: a list of passenger IDs (zero-indexed) that restricts dropoff actions at destinations.
+                           For example, with [1, 0], a taxi can drop passenger 0 at their destination only after
+                           passenger 1 has arrived. Passengers outside the list can be dropped off in any order.
+                           If a taxi dies at its rider's destination with `passenger_fumble=True`, the rider counts
+                           as arrived even out of order. This can complete the objective, but the taxi earns no
+                           `FINAL_DROPOFF` reward for that rider.
             no_intermediate_dropoff: if True, taxis an only drop passengers off at their destination.
             intermediate_dropoff_reward_by_distance: changes the reward function for dropping off passengers at a
                                                      location that is not their final destination. if `True`, the given
