@@ -206,6 +206,7 @@ class MultiTaxiEnv(ParallelEnv):
                            at their destination at any time. For example, if we have 3 passengers and a dropoff order of
                            [1, 0], then passenger 0 can only be delivered at its destination after passenger 1 has been
                            delivered, and passenger 3 can be delivered regardless of any other passenger's status.
+                           With `passenger_fumble=True`, passengers can arrive out of order when their taxi dies.
             no_intermediate_dropoff: if True, taxis an only drop passengers off at their destination.
             intermediate_dropoff_reward_by_distance: changes the reward function for dropping off passengers at a
                                                      location that is not their final destination. if `True`, the given
@@ -236,7 +237,7 @@ class MultiTaxiEnv(ParallelEnv):
             can_collide: if `True`, the taxi becomes a collidable and may collide with other collidable taxis.
             passenger_fumble: if `True`, all carried passengers are dropped off when the taxi dies at the location
                               of the taxi's death, before the objective is checked.
-                              Passengers dropped at their destination count as arrived regardless of `dropoff_order`.
+                              Passengers dropped at their destination count as arrived.
                               The taxi earns no `FINAL_DROPOFF` reward for them.
             specify_passenger_pickup: if `True`, the taxi's "pickup" actions must indicate the exact passenger they
                                       intend to pick up. otherwise, a generic pickup action is used. generic pickup
