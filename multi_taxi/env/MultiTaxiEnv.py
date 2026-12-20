@@ -235,10 +235,10 @@ class MultiTaxiEnv(ParallelEnv):
                                  a taxi with 0 fuel may still act if it is on a valid fuel station.
             can_collide: if `True`, the taxi becomes a collidable and may collide with other collidable taxis.
             passenger_fumble: if `True`, all carried passengers are dropped off when the taxi dies at the location of
-                              the taxi's death, unless the objective is achieved at that step. if `clear_dead_taxis` is
-                              `False` and the dead taxi can collide, a taxi that can collide crashes on entering that
-                              location and so cannot pick them up. if `False`, they stay in the dead taxi for the rest
-                              of the episode.
+                              the taxi's death, unless the objective was already achieved at that step. if
+                              `clear_dead_taxis` is `False` and the dead taxi can collide, a taxi that can collide
+                              crashes on entering that location and so cannot pick them up. if `passenger_fumble` is
+                              `False`, they stay in the dead taxi for the rest of the episode.
             specify_passenger_pickup: if `True`, the taxi's "pickup" actions must indicate the exact passenger they
                                       intend to pick up. otherwise, a generic pickup action is used. generic pickup
                                       will pick up any passenger at the taxi's current location. if multiple passengers
