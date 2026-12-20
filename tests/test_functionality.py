@@ -168,3 +168,14 @@ def test_specific_pickup_and_dropoff_two_digit_passenger_id():
 
     _, _, _, _, infos = env.step({'taxi_0': action_map['dropoff10']})
     assert infos['taxi_0']['dropoff_success']
+
+
+def test_state_equals_its_copy_after_drop_all():
+    env = multi_taxi_v0.parallel_env()
+    env.reset()
+    s = env.state()
+    s.passengers[0].location = s.taxis[0].location
+    s.taxis[0].pick_up(s.passengers[0])
+    s.taxis[0].drop_all()
+
+    assert s == s.copy()
