@@ -36,17 +36,3 @@ def test_passengers_of_dead_taxi(death, fumble):
         assert p.location == (0, 1) and p.carrying_taxi in (1, 2)
     else:
         assert p.carrying_taxi == 0
-
-
-def test_pickup_only_objective_kept_when_taxi_dies():
-    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, pickup_only=True, max_fuel=[1, None],
-                                     passenger_fumble=True)
-    env.reset()
-    s = env.state()
-    for taxi, p, loc in zip(s.taxis, s.passengers, [(0, 0), (3, 3)]):
-        taxi.location = p.location = loc
-    s.taxis[0].pick_up(s.passengers[0])
-    env.unwrapped.set_state(s)
-
-    _, _, terms, _, _ = env.step(_act(env, taxi_0='east'))
-    assert env.unwrapped.objective_achieved() and all(terms.values())
