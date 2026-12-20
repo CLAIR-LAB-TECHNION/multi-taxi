@@ -15,7 +15,7 @@ def _act(env, **actions):
 
 
 @pytest.mark.parametrize('death', DEATH_CONFIGS)
-@pytest.mark.parametrize('fumble', [None, False])
+@pytest.mark.parametrize('fumble', [True, False])
 def test_passengers_of_dead_taxi(death, fumble):
     env = multi_taxi_v0.parallel_env(num_taxis=3, num_passengers=1, passenger_fumble=fumble, **DEATH_CONFIGS[death])
     env.reset()
@@ -31,7 +31,7 @@ def test_passengers_of_dead_taxi(death, fumble):
     env.step(_act(env))
 
     p = env.state().passengers[0]
-    if fumble is None:  # default
+    if fumble:
         assert new_state == new_state.copy()
         assert p.location == (0, 1) and p.carrying_taxi in (1, 2)
     else:
@@ -39,7 +39,8 @@ def test_passengers_of_dead_taxi(death, fumble):
 
 
 def test_pickup_only_objective_kept_when_taxi_dies():
-    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, pickup_only=True, max_fuel=[1, None])
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, pickup_only=True, max_fuel=[1, None],
+                                     passenger_fumble=True)
     env.reset()
     s = env.state()
     for taxi, p, loc in zip(s.taxis, s.passengers, [(0, 0), (3, 3)]):
