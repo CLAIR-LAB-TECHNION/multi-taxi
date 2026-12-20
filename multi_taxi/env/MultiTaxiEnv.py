@@ -633,6 +633,13 @@ class MultiTaxiEnv(ParallelEnv):
         a taxi is considered dead before the end of the episode if one of the following holds:
             1. taxi has collided.
             2. taxi has run out of fuel and is not in a correct fuel station.
+            3. taxi has reached its `max_steps` limit.
+
+        the run is not complete just because the objective can no longer be reached, for example when a passenger is
+        stuck in a dead taxi. it continues until all taxis are dead. by default the environment has no step limit,
+        since `max_steps` defaults to infinity. to bound such a run, set a finite `max_steps` for every taxi or wrap the
+        environment in a time limit wrapper. the environment reports every taxi's end, including running out of steps,
+        as a termination and never sets a truncation flag.
 
         the objective has been reached if one of the following holds:
             1. `pickup_only` is set to `False` and all passengers have arrived at their destinations.
@@ -1113,10 +1120,6 @@ class MultiTaxiEnv(ParallelEnv):
         return self.can_collide[taxi_name] or not self.infinite_fuel[taxi_name] or not self.infinite_steps[taxi_name]
 
     def __taxi_is_dead(self, taxi):
-        # taxi is dead before the end of the episode if:
-        #   1. taxi has collided.
-        #   2. taxi has run out of fuel and is not in a correct fuel station.
-        #   3. taxi has surpassed the maximum number of steps it can take
         return taxi.collided or self.__taxi_stuck_without_fuel(taxi) or taxi.out_of_time
 
     def __taxi_stuck_without_fuel(self, taxi):
