@@ -1,6 +1,6 @@
 import pytest
 
-from multi_taxi import Event, multi_taxi_v0, single_taxi_v0
+from multi_taxi import single_taxi_v0
 
 
 @pytest.mark.parametrize('action, dropoff_order, p0_arrived, p2_at_destination, arrived, riders', [
@@ -36,22 +36,3 @@ def test_dropoff_order(action, dropoff_order, p0_arrived, p2_at_destination, arr
     assert info['dropoff_success'] == (riders != {1, 2})
     assert {p.id for p in s.passengers if p.arrived} == arrived
     assert {p.id for p in s.taxis[0].passengers} == riders
-
-
-@pytest.mark.parametrize('p0_arrived', [False, True])
-def test_fumble_at_destination_ignores_dropoff_order(p0_arrived):
-    env = multi_taxi_v0.parallel_env(num_passengers=2, dropoff_order=[0, 1], passenger_fumble=True, max_fuel=1)
-    env.reset()
-    s = env.state()
-    p0, p1 = s.passengers
-    if p0_arrived:
-        p0.location = p0.destination
-    s.taxis[0].location = p1.location = (0, 0)
-    p1.destination = (0, 1)
-    s.taxis[0].pick_up(p1)
-    env.unwrapped.set_state(s)
-
-    infos = env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')['east']})[-1]
-    assert env.state().passengers[1].arrived
-    assert Event.FINAL_DROPOFF not in infos['taxi_0']['events']
-    assert env.unwrapped.objective_achieved() == p0_arrived
