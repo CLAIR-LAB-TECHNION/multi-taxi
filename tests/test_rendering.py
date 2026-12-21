@@ -284,3 +284,9 @@ def test_number_sprite_caches_are_bounded():
         if cell_size == 32:
             assert pill_sprite.cache_info().currsize == 0  # pills have no digits at 32 px
     assert pill_sprite.cache_info().currsize < 600 and text_sprite.cache_info().currsize < 600
+
+
+@pytest.mark.parametrize('image_observation_mode', ['rgb', ['rgb_array', 'ansi']])
+def test_unknown_image_observation_mode(image_observation_mode):
+    with pytest.raises(AssertionError):
+        multi_taxi_v0.parallel_env(num_taxis=2, observation_type='image', image_observation_mode=image_observation_mode)

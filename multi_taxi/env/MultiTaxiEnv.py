@@ -402,6 +402,7 @@ class MultiTaxiEnv(ParallelEnv):
                                                                config.DEFAULT_OBSERVATION_TYPE)
         self.image_observation_mode = self.__per_taxi_single_or_list(image_observation_mode, str,
                                                                      config.DEFAULT_IMAGE_OBSERVATION_MODE)
+        assert all(mode in ['rgb_array', 'ansi_rgb_array'] for mode in self.image_observation_mode.values())
         image_modes = {self.image_observation_mode[k] for k, obs_type in self.observation_type.items()
                        if obs_type != ObservationType.SYMBOLIC}
         if 'ansi_rgb_array' in image_modes or self.render_mode == 'ansi_rgb_array':
