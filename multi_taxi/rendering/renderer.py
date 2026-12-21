@@ -867,8 +867,8 @@ class Renderer:
 
         options = [option(n) for n in range(1, 9)]
         pick = next((o for o in options if o[2] >= good), None) or next((o for o in options if o[2] >= floor), None)
-        if pick is None:
-            pick = (options[-1][0], options[-1][1], floor)
+        if pick is None:  # rows at the floor, or shorter when the header and one row would not fit the frame
+            pick = (options[-1][0], options[-1][1], min(floor, int((mh - PAD) / 2.2)))
         self.ct, self.cp, rh = pick
         self.rh = rh
         self.fpx = max(10, int(rh * 0.52))
@@ -899,7 +899,7 @@ class Renderer:
             self.col_x.append(cx)
             cx += w + gap
         self.panel_w = cx - gap + PAD - mw
-        self.per_col = (int((avail - 1.2 * rh) / rh) if self.cp else None)
+        self.per_col = max(1, int((avail - 1.2 * rh) / rh)) if self.cp else None
         self.mh = mh
         self.T, self.P = T, P
 

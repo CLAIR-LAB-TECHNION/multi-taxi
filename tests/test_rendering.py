@@ -28,7 +28,8 @@ def test_render_modes(monkeypatch):
 
 @pytest.mark.parametrize('side_panel', [False, True])
 @pytest.mark.parametrize('cell_size', [16, 32, 64])
-@pytest.mark.parametrize('domain_map', [maps.DEFAULT_MAP, maps.SMALL_MAP, maps.BIG_MAP])
+@pytest.mark.parametrize('domain_map', [maps.DEFAULT_MAP, maps.SMALL_MAP, maps.BIG_MAP] +
+                         [['+---+'] + ['| : |'] * height + ['+---+'] for height in (1, 2, 3)])
 def test_frame_shape(domain_map, cell_size, side_panel):
     env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=domain_map, render_mode='rgb_array',
                                      render_cell_size=cell_size, render_side_panel=side_panel)
@@ -39,6 +40,9 @@ def test_frame_shape(domain_map, cell_size, side_panel):
     map_height, map_width = (n * cell_size + 2 * margin(cell_size) for n in (height, width))
     assert is_image(frame) and frame.shape[0] == map_height
     assert frame.shape[1] > map_width if side_panel else frame.shape[1] == map_width
+    if side_panel:  # the first panel row fits in the frame
+        renderer = env.unwrapped._MultiTaxiEnv__renderer
+        assert renderer.taxi_xy[0][1] + renderer.rh <= frame.shape[0]
 
 
 def test_ansi_rgb_array_draws_current_state():
