@@ -804,6 +804,13 @@ def cause(t, kind):
     return None
 
 
+def row_icon(t, kind):
+    """The state icon of a taxi's panel row. A cleared taxi shows its cause of death."""
+    if kind in ('cleared', 'ghost'):
+        return 'crash' if t.collided else cause(t, 'dead')
+    return cause(t, kind)
+
+
 class Renderer:
     """
     Draws the states of a `MultiTaxiEnv` at `cell_size` pixels per map cell. With `side_panel` a detail panel is added
@@ -1084,8 +1091,8 @@ class Renderer:
             rows.clear()
         for (x, y), t in zip(self.taxi_xy, state.taxis):
             kind = kinds.get(t.id, 'cleared')
-            key = ('t', x, y, t.id, kind, cause(t, kind), t.fuel_type, t.max_fuel, t.max_steps,
-                   tuple(p.id for p in t.passengers))
+            key = ('t', x, y, t.id, kind, row_icon(t, kind), t.fuel_type, t.max_fuel, t.max_steps,
+                   tuple(sorted(p.id for p in t.passengers)))
             g = rows.get(key)
             if g is None:
                 g = rows[key] = self.taxi_row(t, kind, x, y)
@@ -1148,12 +1155,9 @@ class Renderer:
             for j, p in enumerate(riders):
                 g.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
                        (round(c['riders'] + j * d * 1.1), round(rh * 0.15)))
-        state = cause(t, kind) or kind
-        word, col = STATE_WORDS.get(state, STATE_WORDS['cleared'])
-        if state not in ('on',):
-            icon = state if state in ('off', 'fuel', 'steps', 'crash') else 'lock'
-            if state in ('cleared', 'ghost'):
-                icon = 'crash' if t.collided else ('steps' if cause(t, 'dead') == 'steps' else 'fuel')
+        word, col = STATE_WORDS[cause(t, kind) or kind]
+        icon = row_icon(t, kind)
+        if icon:
             g.blit(icon_sprite(ipx, icon), (round(c['state']), round(rh * 0.19)))
         self.text(g, word, c['state'] + 0.8 * rh, rh / 2, col)
         return g

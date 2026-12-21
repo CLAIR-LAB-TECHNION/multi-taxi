@@ -133,3 +133,44 @@ def test_missing_pygame(monkeypatch, kwargs):
         multi_taxi_v0.parallel_env(**kwargs)
     multi_taxi_v0.parallel_env(render_mode='ansi_rgb_array', observation_type='image',
                                image_observation_mode='ansi_rgb_array')
+
+
+def panel_env(**kwargs):
+    return multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, render_mode='rgb_array', render_side_panel=True,
+                                      **kwargs)
+
+
+@pytest.mark.parametrize('riders', [0, 1])  # a cleared taxi, a ghost still holding a rider
+def test_panel_shows_cause_of_death_of_cleared_taxi(riders):
+    crashed, fresh = (panel_env(max_fuel=10, clear_dead_taxis=True) for _ in range(2))
+    crashed.reset(seed=0)
+    fresh.reset(seed=0)
+    state = crashed.state()
+    taxi, passenger = state.taxis[0], state.passengers[0]
+    if riders:
+        passenger.location = taxi.location
+        taxi.pick_up(passenger)
+    taxi.collided = True
+    crashed.unwrapped.set_state(state)
+    crashed.render()
+
+    taxi.collided, taxi.fuel = False, 0  # out of fuel, SMALL_MAP has no stations
+    for env in crashed, fresh:
+        env.unwrapped.set_state(state)
+    assert np.array_equal(crashed.render(), fresh.render())
+
+
+def test_panel_row_cache_ignores_rider_order():
+    env = panel_env(num_passengers=3)
+    env.reset(seed=0)
+    state = env.state()
+    taxi = state.taxis[0]
+    for passenger in state.passengers:
+        passenger.location = taxi.location
+        taxi.pick_up(passenger)
+    for location in env.unwrapped.domain_map.iter_free_locations():
+        for entity in [taxi, *state.passengers]:
+            entity.location = tuple(location)
+        env.unwrapped.set_state(state.copy())  # a copy rebuilds the riders set, as a step does
+        env.render()
+    assert len([key for key in env.unwrapped._MultiTaxiEnv__renderer.row_cache if key[0] == 't']) == 1
