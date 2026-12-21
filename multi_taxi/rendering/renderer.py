@@ -1030,15 +1030,15 @@ class Renderer:
         riders = sorted(t.passengers, key=lambda p: p.id)
         cs = self.cs
         if riders and dead:  # stuck riders in a dark tray with a padlock, after the status icon
-            # in a shared cell the tray may reach past its slot but stays inside the cell, so it keeps legible digits.
-            # a tray too long for the cell even at 3 px is cut at the cell's edge
+            # in a shared cell the tray starts at a legible height and shrinks until it fits its taxi's slot.
+            # a tray too long for the slot even at 3 px is cut at the slot's edges
             h = max(round(s * 0.22), min(13, round(cs * 0.2)) if crowded else 3)
-            while h > 3 and tray_width(h, len(riders)) > cs:
+            while h > 3 and tray_width(h, len(riders)) > s:
                 h -= 1
             tray = stuck_sprite(h, tuple((p.id, p.color) for p in riders))
             x0 = x + (round(s * 0.36) if icon else round(s * 0.06))
-            x0 = max(cell_x, min(x0, cell_x + cs - tray.get_width()))
-            f.blit(tray, (x0, min(y + round(s * 0.01), cell_y + cs - h)), (0, 0, cell_x + cs - x0, h))
+            x0, y0 = max(x, min(x0, x + s - tray.get_width())), y + round(s * 0.01)
+            f.blit(tray, (x0, y0), (0, 0, x + s - x0, y + s - y0))
         elif riders:  # rider chips in rows across the cell, smaller only when the rows would not fit
             n = len(riders)
             d = max(4, round(min(s * 0.21, s * 0.62 / n)))

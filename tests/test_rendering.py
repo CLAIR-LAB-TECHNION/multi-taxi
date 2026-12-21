@@ -451,3 +451,32 @@ def test_fixed_locations_redraw_without_waiting(monkeypatch):
         env.reset(seed=0)
     env.close()
     assert len(flips) == 4 and flips[-1] - flips[0] < 1 / env.metadata['render_fps'] / 2
+
+
+@pytest.mark.parametrize('clear_dead_taxis', [False, True])  # crashed taxis, ghosts
+@pytest.mark.parametrize('riders', [2, 4])
+def test_stuck_trays_stay_in_their_slot(riders, clear_dead_taxis):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2 * riders, domain_map=maps.SMALL_MAP,
+                                     clear_dead_taxis=clear_dead_taxis, render_mode='rgb_array')
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:
+        taxi.location, taxi.collided = (2, 2), True
+    for passenger in state.passengers:
+        passenger.location = passenger.destination = (0, 0)  # arrived, so not drawn until picked up
+    for taxi in state.taxis:  # one rider each, so cleared taxis stay on the map as ghosts
+        state.passengers[taxi.id * riders].location = (2, 2)
+        taxi.pick_up(state.passengers[taxi.id * riders])
+    env.unwrapped.set_state(state)
+    one_each = env.render()
+
+    x = margin(64) + 2 * 64  # the two taxis' slots split the cell into halves
+    for taxi in state.taxis:
+        trial = state.copy()
+        for passenger in trial.passengers[taxi.id * riders + 1:(taxi.id + 1) * riders]:
+            passenger.location = (2, 2)
+            trial.taxis[taxi.id].pick_up(passenger)
+        env.unwrapped.set_state(trial)
+        cell = np.s_[x:x + 64, x:x + 64]
+        columns = x + np.nonzero((env.render()[cell] != one_each[cell]).any(-1).any(0))[0]
+        assert x + 32 * taxi.id <= columns.min() and columns.max() < x + 32 * (taxi.id + 1)
