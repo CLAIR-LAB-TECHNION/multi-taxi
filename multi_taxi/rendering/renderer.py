@@ -899,9 +899,14 @@ class Renderer:
         y = {'chip': 0.15 * rh, 'where': 1.1 * rh}
         y['dest'] = y['where'] + max(10 * cw, 0.8 * rh + 8 * cw + 1.6 * rh) + 0.3 * rh
         y['order'] = y['dest'] + 1.0 * rh + 7 * cw + 0.4 * rh
-        y['end'] = y['order'] + (2.0 * rh if has_order else 0)
-        self.xp, self.has_order = y, has_order
         gap = round(0.4 * rh)
+        self.hpx = max(9, int(rh * 0.42))
+        if has_order:  # the PICK DROP header may reach into the gap or the padding after its column
+            after = gap if self.cp > 1 else PAD
+            y['end'] = y['order'] + max(2.0 * rh, font(self.hpx).getlength('PICK DROP') + 2 - after)
+        else:
+            y['end'] = y['order']
+        self.xp, self.has_order = y, has_order
         self.col_w = [round(x['end'])] * self.ct + [round(y['end'])] * self.cp if self.cp else \
             [round(max(x['end'], y['end']))]
         self.col_x = []
@@ -941,13 +946,12 @@ class Renderer:
         return taxi_xy, pass_xy, more
 
     def panel_frame(self, img):
-        rh, fpx = self.rh, self.fpx
+        rh, fpx, hpx = self.rh, self.fpx, self.hpx
         d = ImageDraw.Draw(img)
-        hpx = max(9, int(rh * 0.42))
         self.taxi_xy, self.pass_xy, more = self.slots()
         xt, xp = self.xt, self.xp
         theads = [('car', 'TAXI'), ('fuel', 'FUEL'), ('steps', 'STEPS'), ('riders', 'RIDERS'), ('state', 'STATE')]
-        pheads = [('chip', '#'), ('where', 'WHERE'), ('dest', 'GOES TO')] + \
+        pheads = [('chip', '#'), ('where', 'WHERE')] + ([] if self.pickup_only else [('dest', 'GOES TO')]) + \
                  ([('order', 'PICK DROP')] if self.has_order else [])
         heads = []
         if self.cp:
@@ -994,7 +998,7 @@ class Renderer:
         entries = LEGEND
         d = ImageDraw.Draw(img)
         ly = y0 + round(0.6 * rh)
-        d.text((x + 0.15 * rh, ly + lh / 2), 'KEY', font=font(max(9, int(rh * 0.42))), fill=PANEL_DIM, anchor='lm')
+        d.text((x + 0.15 * rh, ly + lh / 2), 'KEY', font=font(self.hpx), fill=PANEL_DIM, anchor='lm')
         ly += lh
         ipx = round(lh * 0.72)
         fpx = max(10, int(lh * 0.5))
@@ -1171,14 +1175,15 @@ class Renderer:
             self.text(g, '∞', c['steps'], rh / 2, PANEL_DIM)
         riders = sorted(t.passengers, key=lambda p: p.id)
         dead = kind not in ('on', 'off')
+        room = c['state'] - c['riders'] - 0.3 * rh  # riders stay out of the STATE column
         if riders and dead:
             g.blit(stuck_sprite(round(rh * 0.74), tuple((p.id, p.color) for p in riders)),
-                   (round(c['riders']), round(rh * 0.13)))
+                   (round(c['riders']), round(rh * 0.13)), (0, 0, round(room), rh))
         else:
             d = round(rh * 0.7)
+            step = min(d * 1.1, (room - d) / max(1, len(riders) - 1))  # chips overlap when they would not fit
             for j, p in enumerate(riders):
-                g.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
-                       (round(c['riders'] + j * d * 1.1), round(rh * 0.15)))
+                g.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]), (round(c['riders'] + j * step), round(rh * 0.15)))
         word, col = STATE_WORDS[cause(t, kind) or kind]
         icon = row_icon(t, kind)
         if icon:

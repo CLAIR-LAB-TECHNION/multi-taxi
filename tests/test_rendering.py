@@ -9,7 +9,7 @@ from gymnasium.error import DependencyNotInstalled
 from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps
-from multi_taxi.rendering.renderer import GRASS, margin, pill_sprite, text_sprite
+from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, margin, pill_sprite, text_sprite
 
 
 def is_image(result):
@@ -290,3 +290,43 @@ def test_number_sprite_caches_are_bounded():
 def test_unknown_image_observation_mode(image_observation_mode):
     with pytest.raises(AssertionError):
         multi_taxi_v0.parallel_env(num_taxis=2, observation_type='image', image_observation_mode=image_observation_mode)
+
+
+def test_panel_headers_end_before_the_next_column():
+    env = multi_taxi_v0.parallel_env(num_taxis=6, num_passengers=7, pickup_order=[0, 1], render_mode='rgb_array',
+                                     render_cell_size=16, render_side_panel=True)
+    env.reset(seed=0)
+    frame = env.render()
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    headers = frame[PAD:PAD + round(1.2 * renderer.rh)]
+    for x in renderer.col_x[1:] + [frame.shape[1] - 2]:  # every column after the first, and the right edge
+        assert (headers[:, x:x + 2] == PANEL).all()
+
+
+def test_pickup_only_panel_has_no_destination_header():
+    env = panel_env(pickup_only=True)
+    env.reset(seed=0)
+    frame = env.render()
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    x, y = renderer.col_x[0], renderer.pass_header_y
+    header = frame[y:y + round(1.2 * renderer.rh), round(x + renderer.xp['dest']):round(x + renderer.xp['order'])]
+    assert (header == PANEL).all()
+
+
+@pytest.mark.parametrize('collided', [False, True])
+def test_panel_riders_end_before_the_state_column(collided):
+    env = panel_env(num_passengers=8)
+    env.reset(seed=0)
+    state = env.state()
+    taxi = state.taxis[0]
+    taxi.collided = collided
+    frames = []
+    for passenger in state.passengers:
+        passenger.location = taxi.location
+        taxi.pick_up(passenger)
+        env.unwrapped.set_state(state)
+        frames.append(env.render())
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    x, y = renderer.taxi_xy[0]
+    state_column = np.s_[y:y + renderer.rh, round(x + renderer.xt['state']):]
+    assert all(np.array_equal(frame[state_column], frames[0][state_column]) for frame in frames)
