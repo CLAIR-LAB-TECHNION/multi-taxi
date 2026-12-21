@@ -76,11 +76,13 @@ def test_sa_search():
     assert env.objective_achieved()
 
 
-def test_ma_search():
+def test_ma_search(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     env = multi_taxi_v0.parallel_env(
         num_taxis=2,
         num_passengers=2,
-        pickup_only=True
+        pickup_only=True,
+        render_mode="human"
     )
     env.reset()
 
@@ -95,6 +97,7 @@ def test_ma_search():
     solution = __get_solution(env)
     __execute_solution(env, solution)
     assert env.objective_achieved()
+    env.close()
 
 
 def test_failed_search():
