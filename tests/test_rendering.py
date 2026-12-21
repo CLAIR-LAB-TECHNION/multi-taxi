@@ -12,6 +12,8 @@ from pettingzoo.test import render_test
 from multi_taxi import multi_taxi_v0, maps
 from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, Renderer, margin, pill_sprite, text_sprite
 from multi_taxi.utils.ansitoimg import TaxiMapRendering
+from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
+                                 FixedTaxiStartLocationsWrapper)
 
 
 def is_image(result):
@@ -389,3 +391,16 @@ def test_panel_riders_end_before_the_state_column(collided):
     x, y = renderer.taxi_xy[0]
     state_column = np.s_[y:y + renderer.rh, round(x + renderer.xt['state']):]
     assert all(np.array_equal(frame[state_column], frames[0][state_column]) for frame in frames)
+
+
+@pytest.mark.parametrize('wrapper', [FixedTaxiStartLocationsWrapper, FixedPassengerStartLocationsWrapper,
+                                     FixedPassengerDestinationsWrapper])
+def test_fixed_locations_redraw_the_window(monkeypatch, wrapper):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    env = wrapper(multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, render_mode='human'), 0, 0, 6, 11)
+    window = lambda: pygame.surfarray.array3d(pygame.display.get_surface())  # noqa: E731
+    env.reset(seed=0)
+    after_reset = window()
+    env.render()
+    assert np.array_equal(after_reset, window())
+    env.close()
