@@ -498,3 +498,82 @@ def test_panel_headers_fit_their_columns(cell_size):
             if key != 'fuel_text':  # the start of every header but the first has bare panel before it
                 start = round(x + columns[key])
                 assert (headers[:, start - 2:start] == PANEL).all()
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+def test_stuck_riders_sit_in_a_tray(side_panel):
+    lock = (255, 210, 80)  # the padlock's yellow, drawn only on stuck trays
+    for dead in False, True:
+        env = multi_taxi_v0.parallel_env(num_passengers=2, domain_map=maps.SMALL_MAP, render_mode='rgb_array',
+                                         render_side_panel=side_panel)
+        env.reset(seed=0)
+        state = env.state()
+        taxi = state.taxis[0]
+        taxi.collided = dead
+        for passenger in state.passengers:
+            passenger.location = taxi.location
+            taxi.pick_up(passenger)
+        env.unwrapped.set_state(state)
+        frame = env.render()
+        regions = [map_and_panel(env, frame)[0]]
+        if side_panel:  # the taxi's row, without the legend below it
+            renderer = env.unwrapped._MultiTaxiEnv__renderer
+            x, y = renderer.taxi_xy[0]
+            regions.append(frame[y:y + renderer.rh, x:])
+        assert all((region == lock).all(-1).any() == dead for region in regions)
+
+
+def test_ghost_differs_from_crash():
+    frames = []
+    for clear_dead_taxis in False, True:
+        env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, clear_dead_taxis=clear_dead_taxis,
+                                         render_mode='rgb_array')
+        env.reset(seed=0)
+        state = env.state()
+        taxi, passenger = state.taxis[0], state.passengers[0]
+        passenger.location = taxi.location
+        taxi.pick_up(passenger)
+        taxi.collided = True
+        env.unwrapped.set_state(state)
+        frames.append(env.render())
+    assert not np.array_equal(*frames)
+
+
+@pytest.mark.parametrize('riders', [0, 1])  # a cleared taxi, a ghost
+def test_panel_state_of_cleared_taxi_shows_its_cause(riders):
+    env = panel_env(max_fuel=10, max_steps=20, clear_dead_taxis=True)
+    env.reset(seed=0)
+    alive = env.state()
+    if riders:
+        alive.passengers[0].location = alive.taxis[0].location
+        alive.taxis[0].pick_up(alive.passengers[0])
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    columns = []
+    for attribute, value in [('collided', True), ('fuel', 0), ('n_steps', 20)]:
+        state = alive.copy()
+        setattr(state.taxis[0], attribute, value)
+        env.unwrapped.set_state(state)
+        x, y = renderer.taxi_xy[0]
+        columns.append(env.render()[y:y + renderer.rh, round(x + renderer.xt['state']):])
+    assert not any(np.array_equal(a, b) for a, b in combinations(columns, 2))
+
+
+def test_steps_pill_shows_each_taxis_steps_left():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, domain_map=maps.SMALL_MAP, max_steps=20, render_mode='rgb_array')
+    env.reset(seed=0)
+    state = env.state()
+    for taxi, n_steps in zip(state.taxis, [13, 8]):  # 7 and 12 steps left
+        taxi.location, taxi.n_steps = (2, 2), n_steps
+    state.passengers[0].location = state.passengers[0].destination = (0, 0)  # arrived, so not drawn
+    env.unwrapped.set_state(state)
+    frame = env.render()
+
+    def white_shape(pixels):  # the pure white pixels, which only pill digits have, relative to their corner
+        ys, xs = np.nonzero((pixels == 255).all(-1))
+        return set(zip(ys - ys.min(), xs - xs.min()))
+
+    x = margin(64) + 2 * 64
+    for i, left in enumerate(['7', '12']):  # the taxis' slots split the cell into halves
+        pill = pill_sprite(round(64 * 0.19), left, (255, 255, 255))
+        digits = np.frombuffer(pygame.image.tobytes(pill, 'RGBA'), np.uint8).reshape(pill.get_height(), -1, 4)
+        assert white_shape(frame[x:x + 64, x + 32 * i:x + 32 * (i + 1)]) == white_shape(digits)
