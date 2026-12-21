@@ -398,6 +398,8 @@ def test_panel_riders_end_before_the_state_column(collided):
     x, y = renderer.taxi_xy[0]
     state_column = np.s_[y:y + renderer.rh, round(x + renderer.xt['state']):]
     assert all(np.array_equal(frame[state_column], frames[0][state_column]) for frame in frames)
+    riders_column = np.s_[y:y + renderer.rh, round(x + renderer.xt['riders']):round(x + renderer.xt['state'])]
+    assert all(not np.array_equal(a[riders_column], b[riders_column]) for a, b in zip(frames, frames[1:]))
 
 
 @pytest.mark.parametrize('wrapper', [FixedTaxiStartLocationsWrapper, FixedPassengerStartLocationsWrapper,

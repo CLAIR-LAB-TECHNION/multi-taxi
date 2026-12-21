@@ -1176,9 +1176,12 @@ class Renderer:
         riders = sorted(t.passengers, key=lambda p: p.id)
         dead = kind not in ('on', 'off')
         room = c['state'] - c['riders'] - 0.3 * rh  # riders stay out of the STATE column
-        if riders and dead:
-            g.blit(stuck_sprite(round(rh * 0.74), tuple((p.id, p.color) for p in riders)),
-                   (round(c['riders']), round(rh * 0.13)), (0, 0, round(room), rh))
+        if riders and dead:  # the tray shrinks until every rider fits, and is cut only when 3 px is not enough
+            h = full = round(rh * 0.74)
+            while h > 3 and tray_width(h, len(riders)) > room:
+                h -= 1
+            g.blit(stuck_sprite(h, tuple((p.id, p.color) for p in riders)),
+                   (round(c['riders']), round(rh * 0.13) + (full - h) // 2), (0, 0, round(room), rh))
         else:
             d = round(rh * 0.7)
             step = min(d * 1.1, (room - d) / max(1, len(riders) - 1))  # chips overlap when they would not fit
