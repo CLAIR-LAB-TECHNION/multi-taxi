@@ -242,3 +242,28 @@ def test_deepcopy_human_env(monkeypatch):
     assert pygame.display.get_surface() is not None
     env_copy.close()
     copy.deepcopy(env_copy)
+
+
+@pytest.mark.parametrize('kind', ['live', 'stuck', 'ghost'])
+@pytest.mark.parametrize('cell_size', [16, 64])
+def test_riders_stay_in_their_cell(cell_size, kind):
+    env = multi_taxi_v0.parallel_env(num_passengers=20, domain_map=maps.SMALL_NO_OBS_MAP, pickup_only=True,
+                                     clear_dead_taxis=kind == 'ghost', render_mode='rgb_array',
+                                     render_cell_size=cell_size)
+    env.reset(seed=0)
+    state = env.state()
+    taxi = state.taxis[0]
+    taxi.location, taxi.collided = (2, 2), kind != 'live'
+    for passenger in state.passengers:
+        passenger.location = passenger.destination  # arrived, so not drawn
+    env.unwrapped.set_state(state)
+    alone = env.render()
+    for passenger in state.passengers:
+        passenger.location = taxi.location
+        taxi.pick_up(passenger)
+
+    changed = (env.render() != alone).any(-1)
+    y = x = margin(cell_size) + 2 * cell_size
+    assert changed[y:y + cell_size, x:x + cell_size].any()
+    changed[y:y + cell_size, x:x + cell_size] = False
+    assert not changed.any()

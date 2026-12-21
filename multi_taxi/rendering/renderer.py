@@ -366,12 +366,18 @@ def chip_sprite(d, text, color):
     return to_surface(img)
 
 
+def tray_width(h, n):
+    """The width of a stuck tray of height h holding n riders."""
+    gap = max(1, h // 8)
+    return h + n * (h - gap) + gap
+
+
 @lru_cache(None)
 def stuck_sprite(h, riders):
     """Passengers trapped in a dead taxi, as chips in a dark tray behind a padlock. riders is ((id, colour), ...)."""
     gap = max(1, h // 8)
     d = h - 2 * gap
-    w = h + len(riders) * (d + gap) + gap
+    w = tray_width(h, len(riders))
     ss = 1 if h < 12 else SS
     p = Pen(w, h, h, ss)
     if ss == 1:
@@ -1006,7 +1012,7 @@ class Renderer:
             d.text((ex + ipx + 0.3 * lh, ey + lh / 2), label, font=font(fpx), fill=PANEL_TEXT, anchor='lm')
 
     # ---------------------------------------------------------------- cell contents
-    def taxi_slot(self, f, x, y, s, t, kind, hud, crowded, cell_x):
+    def taxi_slot(self, f, x, y, s, t, kind, hud, crowded, cell_x, cell_y):
         L = 0.72 if hud and not crowded else 0.82
         heading = t.heading if self.show_heading else 'north'
         f.blit(car_sprite(s, t.color, heading, kind, L), (x, y))
@@ -1023,23 +1029,28 @@ class Renderer:
         if icon and d >= 3:
             f.blit(icon_sprite(d, icon), (x + round(s * 0.06), y + round(s * 0.01)))
         riders = sorted(t.passengers, key=lambda p: p.id)
+        cs = self.cs
         if riders and dead:  # stuck riders in a dark tray with a padlock, after the status icon
-            # in a shared cell the tray may reach past its slot but stays inside the cell, so it keeps legible digits
-            cs = self.cs
-            h = max(round(s * 0.22), min(13, round(cs * 0.2))) if crowded else round(s * 0.22)
-            while h > 3 and h * (1 + len(riders) * 0.8) + 2 > cs:
+            # in a shared cell the tray may reach past its slot but stays inside the cell, so it keeps legible digits.
+            # a tray too long for the cell even at 3 px is cut at the cell's edge
+            h = max(round(s * 0.22), min(13, round(cs * 0.2)) if crowded else 3)
+            while h > 3 and tray_width(h, len(riders)) > cs:
                 h -= 1
-            if h >= 3:
-                tray = stuck_sprite(h, tuple((p.id, p.color) for p in riders))
-                x0 = x + (round(s * 0.36) if icon else round(s * 0.06))
-                x0 = max(cell_x, min(x0, cell_x + cs - tray.get_width()))
-                f.blit(tray, (x0, y + round(s * 0.01)))
-        elif riders:
-            d = max(4, round(min(s * 0.21, s * 0.62 / len(riders))))
-            if d >= 4:
-                x0 = x + (s - len(riders) * d) / 2
-                for i, p in enumerate(riders):
-                    f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]), (round(x0 + i * d), y + round(s * 0.005)))
+            tray = stuck_sprite(h, tuple((p.id, p.color) for p in riders))
+            x0 = x + (round(s * 0.36) if icon else round(s * 0.06))
+            x0 = max(cell_x, min(x0, cell_x + cs - tray.get_width()))
+            f.blit(tray, (x0, min(y + round(s * 0.01), cell_y + cs - h)), (0, 0, cell_x + cs - x0, h))
+        elif riders:  # rider chips in rows across the cell, smaller only when the rows would not fit
+            n = len(riders)
+            d = max(4, round(min(s * 0.21, s * 0.62 / n)))
+            while d > 1 and n > (cs // d) ** 2:
+                d -= 1
+            per_row = min(n, cs // d)
+            x0 = max(cell_x, min(x + (s - per_row * d) / 2, cell_x + cs - per_row * d))
+            y0 = min(y + round(s * 0.005), cell_y + cs - math.ceil(n / per_row) * d)
+            for i, p in enumerate(riders):
+                f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
+                       (round(x0 + i % per_row * d), y0 + i // per_row * d))
         if kind == 'ghost' or not hud:
             return
         pill = None
@@ -1097,7 +1108,7 @@ class Renderer:
         if any(kind == 'crash' for _, kind in taxis):
             f.blit(crash_sprite(side), (rx, y + (cs - side) // 2))
         for i, (t, kind) in enumerate(taxis):
-            self.taxi_slot(f, ox + (i % k) * s, oy + (i // k) * s, s, t, kind, hud, n > 1, x)
+            self.taxi_slot(f, ox + (i % k) * s, oy + (i // k) * s, s, t, kind, hud, n > 1, x, y)
 
     # ---------------------------------------------------------------- panel rows
     def draw_panel(self, f, state, kinds):
