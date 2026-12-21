@@ -458,7 +458,14 @@ def fuel_bar_sprite(w, h, fuel_type, filled):
     else:
         d.rounded_rectangle([0, 0, w - 1, h - 1], r, fill=(110, 20, 26, 255), outline=rgba(FUEL_RGB[fuel_type]),
                             width=max(1, h // 4))
+        if h <= 2:  # the outline would cover the whole bar, so it stays at the ends
+            d.rectangle([1, 0, w - 2, h - 1], fill=(110, 20, 26, 255))
     return to_surface(img)
+
+
+def gauge(w, fuel, max_fuel):
+    """The filled pixels of a w px fuel gauge. Any fuel left fills at least one."""
+    return min(w, max(1, round(w * fuel / max_fuel))) if fuel > 0 else 0
 
 
 @lru_cache(None)
@@ -1039,7 +1046,7 @@ class Renderer:
         if t.max_fuel != INF:
             bh = max(2, round(s * 0.09))
             bw = round(s * (0.56 if steps else 0.84))
-            fill = round(bw * max(0.0, min(1.0, t.fuel / t.max_fuel)))
+            fill = gauge(bw, t.fuel, t.max_fuel)
             f.blit(fuel_bar_sprite(bw, bh, t.fuel_type.value, fill), (x + round(s * 0.06), y + round(s * 0.95) - bh))
         if steps:
             ph = round(s * 0.19)
@@ -1121,7 +1128,7 @@ class Renderer:
         rh, c = self.rh, self.xt
         if t.max_fuel != INF:
             bw = round(rh * 2.0)
-            fill = round(bw * max(0.0, min(1.0, t.fuel / t.max_fuel)))
+            fill = gauge(bw, t.fuel, t.max_fuel)
             f.blit(fuel_bar_sprite(bw, round(rh * 0.3), t.fuel_type.value, fill),
                    (x + round(c['fuel'] + 0.8 * rh), y + round(rh * 0.35)))
             n = len(str(int(t.max_fuel)))

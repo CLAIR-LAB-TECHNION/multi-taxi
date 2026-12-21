@@ -1,4 +1,5 @@
 import sys
+from itertools import combinations
 
 import numpy as np
 import pygame
@@ -192,3 +193,24 @@ def test_crowded_cell_at_16_px(num_taxis, num_passengers):
         passenger.destination = (0, 0)
     env.unwrapped.set_state(state)
     assert all(map(is_image, env.unwrapped.observe_all().values()))
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+@pytest.mark.parametrize('cell_size', [16, 32, 64])
+def test_fuel_gauge(cell_size, side_panel):
+    kwargs = dict(can_refuel_on_empty=True, render_mode='rgb_array', render_cell_size=cell_size,
+                  render_side_panel=side_panel)
+    env = multi_taxi_v0.parallel_env(max_fuel=100, **kwargs)
+    env.reset(seed=0)
+    state = env.state()
+    state.taxis[0].location = (0, 2)  # an F station, so an empty taxi is alive and only its gauge changes
+    frames = []
+    for fuel in (0, 1, 100):
+        state.taxis[0].fuel = fuel
+        env.unwrapped.set_state(state)
+        frames.append(env.render())
+    assert not any(np.array_equal(a, b) for a, b in combinations(frames, 2))
+
+    env = multi_taxi_v0.parallel_env(max_fuel=0, **kwargs)
+    env.reset(seed=0)
+    assert is_image(env.render())
