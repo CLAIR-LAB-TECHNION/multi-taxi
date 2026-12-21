@@ -1042,18 +1042,23 @@ class Renderer:
                     f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]), (round(x0 + i * d), y + round(s * 0.005)))
         if kind == 'ghost' or not hud:
             return
-        steps = t.max_steps != INF and not crowded
+        pill = None
+        if t.max_steps != INF:
+            # in a shared cell the pill keeps the height it has alone and shows only when it fits half its slot
+            left = max(0, int(t.max_steps - t.n_steps))
+            pill = pill_sprite(round((self.cs if crowded else s) * 0.19), str(left),
+                               (255, 255, 255) if left else (255, 110, 110))
+            if crowded and pill and pill.get_width() > s / 2:
+                pill = None
         if t.max_fuel != INF:
             bh = max(2, round(s * 0.09))
-            bw = round(s * (0.56 if steps else 0.84))
+            bw = round(s * (0.56 if t.max_steps != INF and (pill or not crowded) else 0.84))
+            if crowded and pill:  # the bar ends before the pill
+                bw = min(bw, round(s * 0.91) - pill.get_width() - 1)
             fill = gauge(bw, t.fuel, t.max_fuel)
             f.blit(fuel_bar_sprite(bw, bh, t.fuel_type.value, fill), (x + round(s * 0.06), y + round(s * 0.95) - bh))
-        if steps:
-            ph = round(s * 0.19)
-            left = max(0, int(t.max_steps - t.n_steps))
-            pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
-            if pill:
-                f.blit(pill, (x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - ph))
+        if pill:
+            f.blit(pill, (x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - pill.get_height()))
 
     def items(self, f, x, y, w, h, small, ranks):
         """Waiting passengers and destination pins packed into a w x h box."""

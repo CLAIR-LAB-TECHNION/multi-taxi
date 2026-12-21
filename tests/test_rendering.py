@@ -214,3 +214,18 @@ def test_fuel_gauge(cell_size, side_panel):
     env = multi_taxi_v0.parallel_env(max_fuel=0, **kwargs)
     env.reset(seed=0)
     assert is_image(env.render())
+
+
+@pytest.mark.parametrize(['num_taxis', 'shown'], [(2, True), (9, False)])  # 9 taxis leave no room for the pill
+def test_steps_in_shared_cell(num_taxis, shown):
+    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, domain_map=maps.SMALL_MAP, max_steps=20,
+                                     render_mode='rgb_array')
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:
+        taxi.location = (2, 2)
+    env.unwrapped.set_state(state)
+    frame = env.render()
+
+    state.taxis[0].n_steps = 5
+    assert np.array_equal(env.render(), frame) != shown
