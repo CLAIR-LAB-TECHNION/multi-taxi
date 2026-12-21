@@ -358,7 +358,7 @@ def disc(d, fill):
 
 @lru_cache(None)
 def chip_sprite(d, text, color):
-    """A round passenger chip: the passenger's colour with its ID."""
+    """A round passenger chip in the passenger's colour with its ID."""
     img = disc(d, color)
     k = fit_k(text, d - 1, d, True)
     if k:
@@ -671,7 +671,7 @@ def draw_building(p, x0, y0, cs, nb, roof, wall, seed):
         p.rect(X(l), Y(split), X(r), Y(0.95), fill=wall)
         p.rect(X(l), Y(0.9), X(r), Y(0.95), fill=shade(wall, 0.8))
         for i in range(3):
-            wx = 0.17 + 0.27 * i if True else 0
+            wx = 0.17 + 0.27 * i
             for wy in (0.56, 0.73):
                 if seed % 3 == 1 and i == 1 and wy == 0.73:
                     p.rect(X(wx), Y(wy), X(wx + 0.12), Y(0.9), fill=(92, 70, 56), outline=OUTLINE, w=0.01 * cs)
@@ -865,7 +865,6 @@ class Renderer:
         """
         T, P, has_order = env.num_taxis, env.num_passengers, bool(self.pickup or self.dropoff)
         rh_max, good, floor = max(20, round(self.cs * 0.5)), 20, 18
-        good = min(good, rh_max)
         avail = mh - 2 * PAD
 
         def option(n):
@@ -975,11 +974,10 @@ class Renderer:
         self.legend(img, more)
 
     def legend(self, img, more):
-        """Fills the tallest free stretch of the panel with icon explanations, as many as fit."""
+        """Fills the tallest free stretch of the panel with icon explanations, when all of them fit."""
         rh = self.rh
         ends = []
         if self.cp:
-            per = self.per_col
             for c in range(self.ct + self.cp):
                 used = [y for x, y in self.taxi_xy + self.pass_xy if x == self.col_x[c]] + \
                        [y for x, y, _, _ in more if x == self.col_x[c]]
@@ -995,14 +993,12 @@ class Renderer:
         lines = int(free // lh) - 1
         if lines * per_line < len(LEGEND):  # a partial key would be more confusing than none
             return
-        entries = LEGEND
         d = ImageDraw.Draw(img)
         ly = y0 + round(0.6 * rh)
         d.text((x + 0.15 * rh, ly + lh / 2), 'KEY', font=font(self.hpx), fill=PANEL_DIM, anchor='lm')
         ly += lh
         ipx = round(lh * 0.72)
-        fpx = max(10, int(lh * 0.5))
-        for i, (icon, label) in enumerate(entries):
+        for i, (icon, label) in enumerate(LEGEND):
             ex = x + (i % per_line) * (w / per_line) + 0.15 * rh
             ey = ly + (i // per_line) * lh
             if icon == 'rank':

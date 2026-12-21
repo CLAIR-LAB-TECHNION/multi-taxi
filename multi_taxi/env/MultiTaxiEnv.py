@@ -287,7 +287,8 @@ class MultiTaxiEnv(ParallelEnv):
             field_of_view: defines the dimension of the square window around the taxi within the domain map for image
                            observations. if not specified, the image observation is the entire map. with the
                            'rgb_array' image observation mode, `field_of_view=f` gives the 2f+1 by 2f+1 cells centred
-                           on the taxi, and cells outside the map are drawn as grass.
+                           on the taxi. near the edge the window shows the map's border of sidewalk and trees, and
+                           grass beyond it.
             initial_seed: sets deterministic randomness in the environment.
             render_mode: set this parameter to control the type of environment rendering. can be 'human', 'ansi',
                          'rgb_array' or 'ansi_rgb_array'. if not provided, no rendering is available (calling `render`
@@ -295,7 +296,8 @@ class MultiTaxiEnv(ParallelEnv):
             render_cell_size: pixels per map cell in the 'human' and 'rgb_array' render modes.
             render_side_panel: if `True`, the 'human' and 'rgb_array' render modes add a panel with details on every
                                taxi and passenger at the right of the map.
-            observation_cell_size: pixels per map cell in image observations of the 'rgb_array' mode.
+            observation_cell_size: pixels per map cell in image observations of the 'rgb_array' mode. sizes under 64
+                                   leave out details that no longer fit, such as numbers.
             image_observation_mode: the drawing used for the taxi's image observations. 'rgb_array' is the pygame
                                     drawing of the map, without the side panel. 'ansi_rgb_array' is the image of the
                                     ANSI text map.
