@@ -1318,4 +1318,3 @@ def text_sprite(s, px, color):
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(img).text((0, h / 2), s, font=font(px), fill=rgba(color), anchor='lm')
     return to_surface(img)
-
