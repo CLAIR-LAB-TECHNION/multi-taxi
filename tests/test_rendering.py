@@ -1,0 +1,135 @@
+import sys
+
+import numpy as np
+import pygame
+import pytest
+from gymnasium.error import DependencyNotInstalled
+from pettingzoo.test import render_test
+
+from multi_taxi import multi_taxi_v0, maps
+from multi_taxi.rendering.renderer import GRASS, margin
+
+
+def is_image(result):
+    return isinstance(result, np.ndarray) and result.ndim == 3 and result.shape[2] == 3 and result.dtype == np.uint8
+
+
+def test_render_modes(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    render_test(multi_taxi_v0.env, custom_tests={'ansi_rgb_array': is_image})
+
+    env = multi_taxi_v0.parallel_env(render_mode='human')
+    env.reset(seed=0)  # draws the window
+    assert pygame.display.get_surface().get_size() == (806, 486)
+    assert pygame.display.get_caption()[0] == 'Multi-Taxi'
+    env.close()
+    assert not pygame.display.get_init()
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+@pytest.mark.parametrize('cell_size', [16, 32, 64])
+@pytest.mark.parametrize('domain_map', [maps.DEFAULT_MAP, maps.SMALL_MAP, maps.BIG_MAP])
+def test_frame_shape(domain_map, cell_size, side_panel):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=domain_map, render_mode='rgb_array',
+                                     render_cell_size=cell_size, render_side_panel=side_panel)
+    env.reset(seed=0)
+    frame = env.render()
+
+    height, width = len(domain_map) - 2, (len(domain_map[0]) - 1) // 2
+    map_height, map_width = (n * cell_size + 2 * margin(cell_size) for n in (height, width))
+    assert is_image(frame) and frame.shape[0] == map_height
+    assert frame.shape[1] > map_width if side_panel else frame.shape[1] == map_width
+
+
+def test_ansi_rgb_array_draws_current_state():
+    env = multi_taxi_v0.parallel_env(render_mode='ansi_rgb_array')
+    env.reset(seed=0)
+    state = env.state()
+    frame = env.render()
+
+    moved = env.state()
+    moved.taxis[0].location = (0, 0) if state.taxis[0].location != (0, 0) else (0, 1)
+    env.unwrapped.set_state(moved)
+    assert not np.array_equal(env.render(), frame)
+
+    env.unwrapped.set_state(state)
+    assert np.array_equal(env.render(), frame)
+
+
+@pytest.mark.parametrize('location', [(3, 5), (0, 0), (6, 11)])
+@pytest.mark.parametrize('fov', [None, 0, 2])
+def test_image_observation_window(fov, location):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, observation_type='image', field_of_view=fov,
+                                     render_mode='rgb_array', show_taxi_heading_in_image_obs=True)
+    env.reset(seed=0)
+    state = env.state()
+    state.taxis[0].location = location
+    env.unwrapped.set_state(state)
+    obs = env.unwrapped.observe_all()
+    frame = env.render()
+
+    if fov is None:
+        expected = frame
+    else:  # the window around the taxi, with grass past the frame
+        cs, k = 64, (2 * fov + 1) * 64
+        padded = np.empty((frame.shape[0] + 2 * k, frame.shape[1] + 2 * k, 3), np.uint8)
+        padded[:] = GRASS
+        padded[k:-k, k:-k] = frame
+        y, x = (k + margin(cs) + (n - fov) * cs for n in location)
+        expected = padded[y:y + k, x:x + k]
+    assert env.observation_space('taxi_0').contains(obs['taxi_0'])
+    assert np.array_equal(obs['taxi_0'], expected)
+    assert not np.shares_memory(obs['taxi_0'], obs['taxi_1'])
+
+
+@pytest.mark.parametrize('show_heading', [False, True])
+def test_heading_in_image_observation(show_heading):
+    env = multi_taxi_v0.parallel_env(observation_type='image', field_of_view=0,
+                                     show_taxi_heading_in_image_obs=show_heading)
+    north, _ = env.reset(seed=0)
+    state = env.state()
+    state.taxis[0].heading = 'east'
+    env.unwrapped.set_state(state)
+
+    east = env.unwrapped.observe_all()
+    assert np.array_equal(north['taxi_0'], east['taxi_0']) != show_heading
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+@pytest.mark.parametrize(['entities', 'attribute', 'value'], [
+    ('taxis', 'location', (2, 2)),
+    ('taxis', 'heading', 'west'),
+    ('taxis', 'fuel', 3),
+    ('taxis', 'n_steps', 5),
+    ('taxis', 'engine_on', False),
+    ('taxis', 'collided', True),
+    ('passengers', 'location', (2, 2)),
+    ('passengers', 'destination', (2, 3)),
+    ('passengers', 'carrying_taxi', 0),
+])
+def test_state_change_changes_frame(entities, attribute, value, side_panel):
+    env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, max_fuel=10, max_steps=20, has_engine_control=True,
+                                     render_mode='rgb_array', render_side_panel=side_panel)
+    env.reset(seed=0)
+    state = env.state()
+    state.taxis[0].location, state.passengers[0].location, state.passengers[0].destination = (0, 0), (4, 4), (0, 4)
+    env.unwrapped.set_state(state)
+    frame = env.render()
+
+    state = env.state()
+    setattr(getattr(state, entities)[0], attribute, value)
+    env.unwrapped.set_state(state)
+    assert not np.array_equal(env.render(), frame)
+
+
+@pytest.mark.parametrize('kwargs', [{'render_mode': 'human'}, {'render_mode': 'rgb_array'},
+                                    {'observation_type': 'image'}])
+def test_missing_pygame(monkeypatch, kwargs):
+    for name in [name for name in sys.modules if name.startswith('multi_taxi.rendering')]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, 'pygame', None)
+
+    with pytest.raises(DependencyNotInstalled, match=r'pip install "multi-taxi\[render\]"'):
+        multi_taxi_v0.parallel_env(**kwargs)
+    multi_taxi_v0.parallel_env(render_mode='ansi_rgb_array', observation_type='image',
+                               image_observation_mode='ansi_rgb_array')

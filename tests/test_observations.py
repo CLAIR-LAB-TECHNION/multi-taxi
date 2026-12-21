@@ -54,17 +54,17 @@ TRUE_SPACES = {
     },
     'two_taxi_small_map': {f'taxi_{i}': [5, 5, 5, 5, 5, 5, 2, 2, 2] for i in range(2)},
     'two_taxi_see_each_other_small_map': {f'taxi_{i}': [5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 2] for i in range(2)},
-    'single_taxi_image_observation': {'taxi_0': [0, 255, (140, 226, 3)]},
+    'single_taxi_image_observation': {'taxi_0': [0, 255, (486, 806, 3)]},
     'single_taxi_multi_observation': {'taxi_0': {
             'symbolic': [7, 12, 7, 12, 7, 12, 2, 2, 7, 12, 7, 12, 2, 2],
-            'image': [0, 255, (140, 226, 3)]
+            'image': [0, 255, (486, 806, 3)]
     }},
     'three_taxi_multi_observation': {
         'taxi_0': [7, 12, 31, 2, 7, 12, 7, 12, 2, 2, 2, 2, 7, 12, 7, 12, 2, 2, 2, 2],
-        'taxi_1': [0, 255, (140, 226, 3)],
+        'taxi_1': [0, 255, (486, 806, 3)],
         'taxi_2': {
             'symbolic': [7, 12, 7, 12, 7, 12, 2, 2, 2, 2, 7, 12, 7, 12, 2, 2, 2, 2],
-            'image': [0, 255, (140, 226, 3)]
+            'image': [0, 255, (486, 806, 3)]
         }
     }
 }
@@ -121,3 +121,18 @@ def test_remaining_steps_observation():
         assert obs['taxi_1'][meanings['taxi_1'].index('taxi_0_remaining_steps')] == remaining
         assert all(env.observation_space(agent).contains(obs[agent]) for agent in env.possible_agents)
         obs, *_ = env.step({agent: 0 for agent in env.agents})
+
+
+ANSI_IMAGE = [0, 255, (140, 226, 3)]
+
+
+@pytest.mark.parametrize(['env_name', 'image_observation_mode', 'expected_observation_space'], [
+    ('single_taxi_image_observation', 'ansi_rgb_array', {'taxi_0': ANSI_IMAGE}),
+    ('single_taxi_multi_observation', 'ansi_rgb_array',
+     {'taxi_0': {**TRUE_SPACES['single_taxi_multi_observation']['taxi_0'], 'image': ANSI_IMAGE}}),
+    ('three_taxi_multi_observation', [None, 'ansi_rgb_array', 'rgb_array'],
+     {**TRUE_SPACES['three_taxi_multi_observation'], 'taxi_1': ANSI_IMAGE}),
+])
+def test_image_observation_mode(env_name, image_observation_mode, expected_observation_space):
+    check_observation_space_validity({**test_env_cfgs[env_name], 'image_observation_mode': image_observation_mode},
+                                     expected_observation_space)

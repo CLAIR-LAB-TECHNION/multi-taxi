@@ -12,7 +12,7 @@ class Taxi:
     """
 
     def __init__(self, id_, location, max_capacity, fuel, max_fuel, fuel_type, n_steps, max_steps, passengers=None,
-                 can_collide=False, collided=False, engine_on=True):
+                 can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value):
         self.id = id_
         self.location = tuple(location)  # assert tuple type for immutability
         self.max_capacity = max_capacity
@@ -30,6 +30,9 @@ class Taxi:
         self.can_collide = can_collide
         self.collided = collided
         self.engine_on = engine_on
+
+        # display-only direction of the last move attempt, excluded from equality, hashing and the text status
+        self.heading = heading
 
         # set taxi color for rendering
         self.color = COLORS[self.id % len(COLORS)]
@@ -113,7 +116,7 @@ class Taxi:
 
     @classmethod
     def from_lists(cls, ids, locations, capacities, fuels, max_fuels, fuel_types, taxi_n_steps, taxi_max_steps,
-                   taxi_passengers, taxis_can_collide, taxis_collided, engines_on):
+                   taxi_passengers, taxis_can_collide, taxis_collided, engines_on, headings=None):
         taxis = []
         for i in range(len(ids)):
             id_ = ids[i]
@@ -128,9 +131,10 @@ class Taxi:
             can_collide = taxis_can_collide[i]
             collided = taxis_collided[i]
             engine_on = engines_on[i]
+            heading = Action.NORTH.value if headings is None else headings[i]
 
             taxis.append(cls(id_, location, capacity, fuel, max_fuel, fuel_type, n_steps, max_steps, passengers,
-                             can_collide, collided, engine_on))
+                             can_collide, collided, engine_on, heading))
 
         return taxis
 
@@ -156,7 +160,8 @@ class Taxi:
                               copy(self.passengers),
                               self.can_collide,
                               self.collided,
-                              self.engine_on)
+                              self.engine_on,
+                              self.heading)
 
     def __deepcopy__(self, memodict={}):
         copy_ = self.__class__(self.id,
@@ -170,7 +175,8 @@ class Taxi:
                                deepcopy(self.passengers, memodict),
                                self.can_collide,
                                self.collided,
-                               self.engine_on)
+                               self.engine_on,
+                               self.heading)
         memodict[id(self)] = copy_
 
         return copy_

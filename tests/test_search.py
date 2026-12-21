@@ -80,8 +80,7 @@ def test_ma_search():
     env = multi_taxi_v0.parallel_env(
         num_taxis=2,
         num_passengers=2,
-        pickup_only=True,
-        render_mode="human"
+        pickup_only=True
     )
     env.reset()
 

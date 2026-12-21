@@ -1,4 +1,3 @@
-import sys
 import warnings
 from collections import OrderedDict
 from enum import Enum
@@ -119,11 +118,19 @@ class MultiTaxiEnv(ParallelEnv):
     environment configuration (determined via the given arguments).
 
     Rendering:
-    the environment is rendered as ANSI text. highlighted positions indicate taxi positions, colored "P" values indicate
-    passenger locations and matching colored "D" values indicate the passengers' respective destinations. note that
-    values may overlap, e.g. two passengers at the same location. Since it is not possible to render multiple characters
-    at the same map position, some information may be missing in the rendering. to compensate for this, the environment
-    status is also printed as text below the rendering.
+    the "human" and "rgb_array" render modes draw the environment with pygame (`pip install "multi-taxi[render]"`) as a
+    top-down city. "rgb_array" returns the drawing as an RGB array and "human" shows it in a window that is redrawn at
+    the end of `reset` and `step`. taxis are cars in their colors with their ID on the roof, a fuel bar and the steps
+    they have left. riders float above their taxi, and riders stuck in a dead taxi sit in a tray behind a padlock.
+    waiting passengers wave with their ID and destinations are pins in the passenger's color. dead taxis are greyed with
+    the cause of death marked. taxis cleared by `clear_dead_taxis` are drawn as faint ghosts only while they hold
+    riders. the optional side panel lists every taxi and passenger in detail.
+    the "ansi" render mode returns the environment as ANSI text. highlighted positions indicate taxi positions, colored
+    "P" values indicate passenger locations and matching colored "D" values indicate the passengers' respective
+    destinations. note that values may overlap, e.g. two passengers at the same location. Since it is not possible to
+    render multiple characters at the same map position, some information may be missing in the rendering. to
+    compensate for this, the environment status is also printed as text below the rendering. "ansi_rgb_array" returns
+    an RGB image of the ANSI map without the status text.
     """
 
     ##################
@@ -131,7 +138,8 @@ class MultiTaxiEnv(ParallelEnv):
     ##################
 
     # metadata object defining information about the environment
-    metadata = {'render_modes': ['human', 'ansi', 'rgb_array'], 'name': 'multi_taxi_env_v0'}
+    metadata = {'render_modes': ['human', 'ansi', 'rgb_array', 'ansi_rgb_array'], 'render_fps': 4,
+                'name': 'multi_taxi_env_v0'}
 
     def __init__(self,
                  # environment configurations
@@ -170,7 +178,12 @@ class MultiTaxiEnv(ParallelEnv):
                  field_of_view: PerTaxiValue(int) = None,
 
                  render_mode=None,
-                 initial_seed=None):
+                 initial_seed=None,
+                 render_cell_size: int = None,
+                 render_side_panel: bool = None,
+                 observation_cell_size: int = None,
+                 image_observation_mode: PerTaxiValue(str) = None,
+                 show_taxi_heading_in_image_obs: bool = None):
         """
         Initialize environment with given specifications. Possible configurations are as follows:
 
@@ -272,10 +285,22 @@ class MultiTaxiEnv(ParallelEnv):
             can_see_other_taxi_info: adds information for other taxis into symbolic observations. ignored when image
                                      observations are used.
             field_of_view: defines the dimension of the square window around the taxi within the domain map for image
-                           observations. if not specified, the image observation is the entire map.
+                           observations. if not specified, the image observation is the entire map. with the
+                           'rgb_array' image observation mode, `field_of_view=f` gives the 2f+1 by 2f+1 cells centred
+                           on the taxi, and cells outside the map are drawn as grass.
             initial_seed: sets deterministic randomness in the environment.
-            render_mode: set this parameter to control the type of environment rendering. can be 'human', 'ansi', or
-                         'rgb_arry'. if not provided, no rendering is available (calling `render` will emmit a warning).
+            render_mode: set this parameter to control the type of environment rendering. can be 'human', 'ansi',
+                         'rgb_array' or 'ansi_rgb_array'. if not provided, no rendering is available (calling `render`
+                         will emmit a warning).
+            render_cell_size: pixels per map cell in the 'human' and 'rgb_array' render modes.
+            render_side_panel: if `True`, the 'human' and 'rgb_array' render modes add a panel with details on every
+                               taxi and passenger at the right of the map.
+            observation_cell_size: pixels per map cell in image observations of the 'rgb_array' mode.
+            image_observation_mode: the drawing used for the taxi's image observations. 'rgb_array' is the pygame
+                                    drawing of the map, without the side panel. 'ansi_rgb_array' is the image of the
+                                    ANSI text map.
+            show_taxi_heading_in_image_obs: if `False`, image observations of the 'rgb_array' mode draw every taxi
+                                            facing north. Render modes always show the heading.
         """
         # set random seed if specified
         self.__np_random = None
@@ -375,11 +400,32 @@ class MultiTaxiEnv(ParallelEnv):
         # allow string values
         self.observation_type = self.__per_taxi_single_or_list(observation_type, ObservationType,
                                                                config.DEFAULT_OBSERVATION_TYPE)
-        if any(obs_type in [ObservationType.IMAGE, ObservationType.MIXED]
-               for obs_type in self.observation_type.values()) or self.render_mode == 'rgb_array':
+        self.image_observation_mode = self.__per_taxi_single_or_list(image_observation_mode, str,
+                                                                     config.DEFAULT_IMAGE_OBSERVATION_MODE)
+        image_modes = {self.image_observation_mode[k] for k, obs_type in self.observation_type.items()
+                       if obs_type != ObservationType.SYMBOLIC}
+        if 'ansi_rgb_array' in image_modes or self.render_mode == 'ansi_rgb_array':
             self.__image_render_helper = ansitoimg.TaxiMapRendering(self.domain_map.domain_map)
         else:
             self.__image_render_helper = None
+
+        # pygame renderers for image observations and for the "human" and "rgb_array" render modes
+        self.__observation_renderer = self.__renderer = None
+        if 'rgb_array' in image_modes or self.render_mode in ['human', 'rgb_array']:
+            from ..rendering import Renderer
+        if 'rgb_array' in image_modes:
+            self.__observation_renderer = Renderer(
+                self,
+                self.__single_value_config(observation_cell_size, int, config.DEFAULT_OBSERVATION_CELL_SIZE),
+                show_heading=self.__single_value_config(show_taxi_heading_in_image_obs, bool,
+                                                        config.DEFAULT_SHOW_TAXI_HEADING_IN_IMAGE_OBS)
+            )
+        if self.render_mode in ['human', 'rgb_array']:
+            self.__renderer = Renderer(
+                self,
+                self.__single_value_config(render_cell_size, int, config.DEFAULT_RENDER_CELL_SIZE),
+                side_panel=self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
+            )
 
         # initialize observation type specific configurations
         self.can_see_other_taxi_info = {  # other taxis info used only if symbolic observation is required
@@ -427,6 +473,8 @@ class MultiTaxiEnv(ParallelEnv):
         # get all observations
         observations = self.__observe_all()
 
+        if self.render_mode == 'human':
+            self.render()
 
         infos = {agent: {} for agent in self.agents}
         return observations, infos
@@ -461,6 +509,9 @@ class MultiTaxiEnv(ParallelEnv):
             if done:
                 self.agents.remove(taxi_name)
 
+        if self.render_mode == 'human':
+            self.render()
+
         return obs, rewards, terms, truncs, infos
 
     @property
@@ -475,8 +526,16 @@ class MultiTaxiEnv(ParallelEnv):
                                        f'{self.metadata["render_modes"]}')
             return
 
-        if self.render_mode == 'rgb_array':  # return image as numpy array
-            return self.__image_observe()
+        if self.render_mode in ['human', 'rgb_array']:
+            frame = self.__renderer.draw(self.__state, self.__dead_taxi_names())
+            if self.render_mode == 'rgb_array':
+                return frame
+            self.__renderer.show(self.metadata['render_fps'])
+            return
+
+        if self.render_mode == 'ansi_rgb_array':  # the ANSI text image of the current state
+            self.__image_render_helper.draw_taxis_and_passengers(self.__render_map(as_numpy=True))
+            return np.array(self.__image_render_helper.cur_img)
 
         # render classic ascii
 
@@ -486,12 +545,11 @@ class MultiTaxiEnv(ParallelEnv):
 
         rendering += self.__render_status()  # get state info string
 
-        # return string value for ansi mode
-        if self.render_mode == 'ansi':
-            return rendering
-        else:
-            print(rendering)
-            sys.stdout.flush()
+        return rendering
+
+    def close(self):
+        if self.__renderer is not None:
+            self.__renderer.close()
 
     def state(self):
         return self.__state.copy()
@@ -974,11 +1032,13 @@ class MultiTaxiEnv(ParallelEnv):
             self.__add_reward(taxi.name, infos, rewards, Event.USE_ENGINE_WHILE_OFF)
         elif taxi.empty_tank:
             self.__add_reward(taxi.name, infos, rewards, Event.USE_ENGINE_WHILE_NO_FUEL)
-        elif self.domain_map.hit_obstacle(taxi.location, new_loc):
-            self.__add_reward(taxi.name, infos, rewards, Event.HIT_OBSTACLE)
         else:
-            infos[taxi.name]['move_success'] = True
-            taxi.move(move_action)
+            taxi.heading = move_action
+            if self.domain_map.hit_obstacle(taxi.location, new_loc):
+                self.__add_reward(taxi.name, infos, rewards, Event.HIT_OBSTACLE)
+            else:
+                infos[taxi.name]['move_success'] = True
+                taxi.move(move_action)
 
     def __specific_pickup(self, taxi, passengers, action, infos, rewards):
         # assume pickup would fail and fix if success
@@ -1121,6 +1181,9 @@ class MultiTaxiEnv(ParallelEnv):
 
     def __taxi_is_dead(self, taxi):
         return taxi.collided or self.__taxi_stuck_without_fuel(taxi) or taxi.out_of_time
+
+    def __dead_taxi_names(self):
+        return {taxi.name for taxi in self.__state.taxis if self.__taxi_is_dead(taxi)}
 
     def __taxi_stuck_without_fuel(self, taxi):
         return taxi.empty_tank and not (self.domain_map.at_fuel_station(taxi.location, taxi.fuel_type) and
@@ -1269,8 +1332,11 @@ class MultiTaxiEnv(ParallelEnv):
     def __get_image_space_and_disambiguation(self, taxi_name):
         fov = self.field_of_view[taxi_name]
 
+        if self.image_observation_mode[taxi_name] == 'rgb_array':
+            renderer = self.__observation_renderer
+            shape = renderer.size[::-1] if fov is None else ((2 * fov + 1) * renderer.cs,) * 2
         # None FOV for taxi, get shape of full map
-        if fov is None:
+        elif fov is None:
             shape = self.__image_render_helper.image.size[::-1]
         else:
             crop_dims = self.__get_crop_dims(0, 0, fov)
@@ -1315,23 +1381,27 @@ class MultiTaxiEnv(ParallelEnv):
         return {taxi: {i: action for i, action in enumerate(actions_dict[taxi])} for taxi in actions_dict}
 
     def __observe_all(self):
-        return {agent: self.__observe(agent) for agent in self.agents}
+        # draw each image needed by an image observation once
+        image_modes = {self.image_observation_mode[agent] for agent in self.agents
+                       if self.observation_type[agent] != ObservationType.SYMBOLIC}
+        frame = None
+        if 'rgb_array' in image_modes:
+            frame = self.__observation_renderer.draw(self.__state, self.__dead_taxi_names())
+        if 'ansi_rgb_array' in image_modes:
+            self.__image_render_helper.draw_taxis_and_passengers(self.__render_map(as_numpy=True))
 
-    def __observe(self, agent):
-        # draw taxis in image in case case needed
-        if self.__image_render_helper is not None:
-            arr_ansi = self.__render_map(as_numpy=True)
-            self.__image_render_helper.draw_taxis_and_passengers(arr_ansi)
+        return {agent: self.__observe(agent, frame) for agent in self.agents}
 
+    def __observe(self, agent, frame):
         obs_type = self.observation_type[agent]
         if obs_type == ObservationType.SYMBOLIC:
             return self.__symbolic_observe(agent)
         elif obs_type == ObservationType.IMAGE:
-            return self.__image_observe(agent)
+            return self.__image_observe(agent, frame)
         elif obs_type == ObservationType.MIXED:
             return {
                 ObservationType.SYMBOLIC.value: self.__symbolic_observe(agent),
-                ObservationType.IMAGE.value: self.__image_observe(agent)
+                ObservationType.IMAGE.value: self.__image_observe(agent, frame)
             }
         else:
             raise NotImplementedError(f'unsupported observation type {obs_type}')
@@ -1402,9 +1472,14 @@ class MultiTaxiEnv(ParallelEnv):
 
         return np.array(obs)
 
-    def __image_observe(self, taxi_name=None):
-        # if no taxi is specified, taxi_fov is set to none ==> entire map is rendereds
-        taxi_fov = self.field_of_view.get(taxi_name)
+    def __image_observe(self, taxi_name, frame):
+        taxi_fov = self.field_of_view[taxi_name]
+
+        if self.image_observation_mode[taxi_name] == 'rgb_array':  # cut from the pygame frame
+            if taxi_fov is None:
+                return frame.copy()
+            taxi_loc = self.__state.taxi_by_name[taxi_name].location
+            return self.__observation_renderer.window(frame, taxi_loc, taxi_fov)
 
         if taxi_fov is None:  # use entire map
             pil_img = self.__image_render_helper.cur_img
