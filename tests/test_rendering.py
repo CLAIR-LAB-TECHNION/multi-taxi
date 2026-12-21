@@ -245,13 +245,13 @@ def test_panel_row_cache_ignores_rider_order():
 
 
 @pytest.mark.parametrize(['num_taxis', 'num_passengers', 'cell_size'], [
-    (2, 4, 16), (5, 1, 16), (10, 1, 16)
+    (2, 4, 16), (5, 1, 16), (10, 1, 16), (180, 4, 16), (1, 33, 16), (1, 129, 64)
 ])
 def test_crowded_cell(num_taxis, num_passengers, cell_size):
     env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=num_passengers, domain_map=maps.SMALL_MAP,
                                      max_fuel=1, distinct_taxi_initial_locations=False,
-                                     distinct_passenger_initial_pickups=False, observation_type='image',
-                                     observation_cell_size=cell_size)
+                                     distinct_passenger_initial_pickups=False, distinct_passenger_dropoffs=False,
+                                     observation_type='image', observation_cell_size=cell_size)
     env.reset(seed=0)
     state = env.state()
     for entity in state.taxis + state.passengers:

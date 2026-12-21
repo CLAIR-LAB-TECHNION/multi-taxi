@@ -1076,6 +1076,8 @@ class Renderer:
         cols = math.ceil(math.sqrt(n)) if w >= h else (1 if n <= 3 else 2)
         rows = math.ceil(n / cols)
         b = int(min(w / cols, h / rows, self.cs * 0.7))
+        if b < 1:  # more items than the box has pixels, so only as many 1 px items as fit
+            b, cols, rows, small = 1, w, h, small[:w * h]
         ox = x + (w - cols * b) // 2
         oy = y + (h - rows * b) // 2
         for i, (what, p) in enumerate(small):
@@ -1098,6 +1100,7 @@ class Renderer:
             cw = round(cs * (0.36 if len(small) <= 2 else 0.3 if len(small) == 3 else 0.44))
             self.items(f, x, y, cw, cs, small, ranks)
             rx, side = x + cw, cs - cw
+        taxis = taxis[:side * side]  # at least one pixel per taxi
         n = len(taxis)
         k = math.ceil(math.sqrt(n))
         rows = math.ceil(n / k)
