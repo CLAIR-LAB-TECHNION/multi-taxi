@@ -849,7 +849,7 @@ class Renderer:
         self.bg.blit(pygame.image.frombytes(img.convert('RGB').tobytes(), img.size, 'RGB'), (0, 0))
         self.frame = self.bg.copy()
         self.row_cache = {}
-        self.clock = None
+        self.screen = self.clock = None
 
     # ---------------------------------------------------------------- panel layout
     def plan_panel(self, mw, mh, env):
@@ -1281,7 +1281,10 @@ class Renderer:
     def close(self):
         if self.clock is not None:
             pygame.display.quit()
-            self.clock = None
+            self.screen = self.clock = None
+
+    def __getstate__(self):
+        return {**self.__dict__, 'screen': None, 'clock': None}  # a copy opens its own window when it first shows
 
 
 @lru_cache(None)

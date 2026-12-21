@@ -1,3 +1,4 @@
+import copy
 import sys
 from itertools import combinations
 
@@ -229,3 +230,15 @@ def test_steps_in_shared_cell(num_taxis, shown):
 
     state.taxis[0].n_steps = 5
     assert np.array_equal(env.render(), frame) != shown
+
+
+def test_deepcopy_human_env(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    env = multi_taxi_v0.parallel_env(render_mode='human')
+    env.reset(seed=0)
+    env_copy = copy.deepcopy(env)
+    env.close()
+    env_copy.reset(seed=0)  # the copy opens its own window
+    assert pygame.display.get_surface() is not None
+    env_copy.close()
+    copy.deepcopy(env_copy)
