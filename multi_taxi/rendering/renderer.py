@@ -464,8 +464,9 @@ def fuel_bar_sprite(w, h, fuel_type, filled):
     else:
         d.rounded_rectangle([0, 0, w - 1, h - 1], r, fill=(110, 20, 26, 255), outline=rgba(FUEL_RGB[fuel_type]),
                             width=max(1, h // 4))
-        if h <= 2:  # the outline would cover the whole bar, so it stays at the ends
-            d.rectangle([1, 0, w - 2, h - 1], fill=(110, 20, 26, 255))
+        if h <= 2:  # the outline would cover the whole bar, so it stays at the ends, or goes when they do not fit
+            end = 1 if w > 2 else 0
+            d.rectangle([end, 0, w - 1 - end, h - 1], fill=(110, 20, 26, 255))
     return to_surface(img)
 
 

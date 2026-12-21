@@ -244,16 +244,22 @@ def test_panel_row_cache_ignores_rider_order():
     assert len([key for key in env.unwrapped._MultiTaxiEnv__renderer.row_cache if key[0] == 't']) == 1
 
 
-@pytest.mark.parametrize(['num_taxis', 'num_passengers'], [(2, 4), (5, 1), (10, 1)])
-def test_crowded_cell_at_16_px(num_taxis, num_passengers):
+@pytest.mark.parametrize(['num_taxis', 'num_passengers', 'cell_size'], [
+    (2, 4, 16), (5, 1, 16), (10, 1, 16)
+])
+def test_crowded_cell(num_taxis, num_passengers, cell_size):
     env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=num_passengers, domain_map=maps.SMALL_MAP,
-                                     observation_type='image', observation_cell_size=16)
+                                     max_fuel=1, distinct_taxi_initial_locations=False,
+                                     distinct_passenger_initial_pickups=False, observation_type='image',
+                                     observation_cell_size=cell_size)
     env.reset(seed=0)
     state = env.state()
     for entity in state.taxis + state.passengers:
         entity.location = (2, 2)
     for passenger in state.passengers:
         passenger.destination = (0, 0)
+    for taxi in state.taxis[::2]:
+        taxi.fuel = 0  # empty gauges in tiny slots
     env.unwrapped.set_state(state)
     assert all(map(is_image, env.unwrapped.observe_all().values()))
 
