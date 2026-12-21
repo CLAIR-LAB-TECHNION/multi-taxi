@@ -259,11 +259,14 @@ def small_car(s, body, L, kind):
     """The same car as pixel art for small slots, so it stays crisp instead of blurring."""
     if kind in ('dead', 'crash', 'ghost'):
         body = shade(desat(body, 0.6), 0.66)
-    n = max(6, round(s * L))
-    w = max(4, round(n * 0.58))
+    n = min(s, max(6, round(s * L)))
+    w = min(s, max(4, round(n * 0.58)))
     x0, y0 = (s - w) // 2, (s - n) // 2
     img = Image.new('RGBA', (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
+    if s < 3:  # no room for details
+        d.rectangle([0, 0, s - 1, s - 1], fill=rgba(body))
+        return img
     wheel = (26, 28, 32, 255)
     for f in (0.18, 0.72):
         yy = y0 + round(f * n)

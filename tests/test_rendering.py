@@ -174,3 +174,17 @@ def test_panel_row_cache_ignores_rider_order():
         env.unwrapped.set_state(state.copy())  # a copy rebuilds the riders set, as a step does
         env.render()
     assert len([key for key in env.unwrapped._MultiTaxiEnv__renderer.row_cache if key[0] == 't']) == 1
+
+
+@pytest.mark.parametrize(['num_taxis', 'num_passengers'], [(2, 4), (5, 1), (10, 1)])
+def test_crowded_cell_at_16_px(num_taxis, num_passengers):
+    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=num_passengers, domain_map=maps.SMALL_MAP,
+                                     observation_type='image', observation_cell_size=16)
+    env.reset(seed=0)
+    state = env.state()
+    for entity in state.taxis + state.passengers:
+        entity.location = (2, 2)
+    for passenger in state.passengers:
+        passenger.destination = (0, 0)
+    env.unwrapped.set_state(state)
+    assert all(map(is_image, env.unwrapped.observe_all().values()))
