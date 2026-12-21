@@ -433,3 +433,15 @@ def test_human_pacing(monkeypatch):
     assert render_time < frame / 2
     assert pump.call_count == 5
 
+
+def test_fixed_locations_redraw_without_waiting(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, render_mode='human')
+    for wrapper in FixedTaxiStartLocationsWrapper, FixedPassengerStartLocationsWrapper, \
+            FixedPassengerDestinationsWrapper:
+        env = wrapper(env, 0, 0, 6, 11)
+    flips, flip = record_flips()
+    with flip:
+        env.reset(seed=0)
+    env.close()
+    assert len(flips) == 4 and flips[-1] - flips[0] < 1 / env.metadata['render_fps'] / 2
