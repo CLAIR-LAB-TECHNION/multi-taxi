@@ -482,3 +482,19 @@ def test_stuck_trays_stay_in_their_slot(riders, clear_dead_taxis):
         cell = np.s_[x:x + 64, x:x + 64]
         columns = x + np.nonzero((env.render()[cell] != one_each[cell]).any(-1).any(0))[0]
         assert x + 32 * taxi.id <= columns.min() and columns.max() < x + 32 * (taxi.id + 1)
+
+
+@pytest.mark.parametrize('cell_size', [16, 24])
+def test_panel_headers_fit_their_columns(cell_size):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=['+---+', '| : |', '+---+'],
+                                     max_capacity=1, max_fuel=10, max_steps=10, pickup_order=[1, 0],
+                                     render_mode='rgb_array', render_cell_size=cell_size, render_side_panel=True)
+    env.reset(seed=0)
+    frame = env.render()
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    headers = frame[PAD:PAD + round(1.2 * renderer.rh)]
+    for x, columns in [(renderer.col_x[0], renderer.xt), (renderer.col_x[-1], renderer.xp)]:
+        for key in list(columns)[1:-1]:
+            if key != 'fuel_text':  # the start of every header but the first has bare panel before it
+                start = round(x + columns[key])
+                assert (headers[:, start - 2:start] == PANEL).all()

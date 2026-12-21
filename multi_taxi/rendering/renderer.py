@@ -888,19 +888,23 @@ class Renderer:
         nf = max((len(f'{int(f)}/{int(f)}') for f in env.max_fuel.values() if f != INF), default=3)
         ns = max((len(f'{int(s)}/{int(s)}') for s in env.max_steps.values() if s != INF), default=5)
         riders = max([1] + [min(4, c) for c in env.max_capacity.values()])
-        x = {'car': 0, 'fuel': 2.0 * rh}
+        self.hpx = max(9, int(rh * 0.42))
+
+        def head(label):  # every column is at least as wide as its header and a gap
+            return font(self.hpx).getlength(label) + 0.3 * rh
+
+        x = {'car': 0, 'fuel': max(2.0 * rh, 0.15 * rh + head('TAXI'))}
         x['fuel_text'] = x['fuel'] + 2.95 * rh
-        x['steps'] = x['fuel_text'] + nf * cw + 0.5 * rh
-        x['riders'] = x['steps'] + max(ns, 5) * cw + 0.5 * rh
-        x['state'] = x['riders'] + (riders * 0.82 + 1.0) * rh
+        x['steps'] = max(x['fuel_text'] + nf * cw + 0.5 * rh, x['fuel'] + head('FUEL'))
+        x['riders'] = x['steps'] + max(max(ns, 5) * cw + 0.5 * rh, head('STEPS'))
+        x['state'] = x['riders'] + max((riders * 0.82 + 1.0) * rh, head('RIDERS'))
         x['end'] = x['state'] + 0.8 * rh + 10 * cw + 0.2 * rh
         self.xt = x
         # passenger entry columns
-        y = {'chip': 0.15 * rh, 'where': 1.1 * rh}
+        y = {'chip': 0.15 * rh, 'where': max(1.1 * rh, 0.15 * rh + head('#'))}
         y['dest'] = y['where'] + max(10 * cw, 0.8 * rh + 8 * cw + 1.6 * rh) + 0.3 * rh
         y['order'] = y['dest'] + 1.0 * rh + 7 * cw + 0.4 * rh
         gap = round(0.4 * rh)
-        self.hpx = max(9, int(rh * 0.42))
         if has_order:  # the PICK DROP header may reach into the gap or the padding after its column
             after = gap if self.cp > 1 else PAD
             y['end'] = y['order'] + max(2.0 * rh, font(self.hpx).getlength('PICK DROP') + 2 - after)
