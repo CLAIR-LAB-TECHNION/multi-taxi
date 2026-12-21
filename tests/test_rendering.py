@@ -9,7 +9,7 @@ from gymnasium.error import DependencyNotInstalled
 from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps
-from multi_taxi.rendering.renderer import GRASS, margin
+from multi_taxi.rendering.renderer import GRASS, margin, pill_sprite, text_sprite
 
 
 def is_image(result):
@@ -267,3 +267,20 @@ def test_riders_stay_in_their_cell(cell_size, kind):
     assert changed[y:y + cell_size, x:x + cell_size].any()
     changed[y:y + cell_size, x:x + cell_size] = False
     assert not changed.any()
+
+
+def test_number_sprite_caches_are_bounded():
+    pill_sprite.cache_clear()
+    text_sprite.cache_clear()
+    for cell_size, side_panel in [(32, False), (64, False), (64, True)]:
+        env = multi_taxi_v0.parallel_env(max_steps=1000, render_mode='rgb_array', render_cell_size=cell_size,
+                                         render_side_panel=side_panel)
+        env.reset(seed=0)
+        state = env.state()
+        for n_steps in range(600):
+            state.taxis[0].n_steps = n_steps
+            env.unwrapped.set_state(state)
+            env.render()
+        if cell_size == 32:
+            assert pill_sprite.cache_info().currsize == 0  # pills have no digits at 32 px
+    assert pill_sprite.cache_info().currsize < 600 and text_sprite.cache_info().currsize < 600

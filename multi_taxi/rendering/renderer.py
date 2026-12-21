@@ -474,12 +474,10 @@ def gauge(w, fuel, max_fuel):
     return min(w, max(1, round(w * fuel / max_fuel))) if fuel > 0 else 0
 
 
-@lru_cache(None)
+@lru_cache(512)  # one pill per number, so the cache is bounded
 def pill_sprite(h, text, fg):
-    """Steps left on the map, in pixel digits on a dark pill."""
+    """Steps left on the map, in pixel digits on a dark pill. The digits must fit h."""
     k = digit_scale(h)
-    if not k:
-        return None
     w = max(h, digits_width(text, k) + 2 * k + 4)
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(img).rounded_rectangle([0, 0, w - 1, h - 1], h // 2, fill=(26, 30, 38, 235))
@@ -1054,12 +1052,12 @@ class Renderer:
         if kind == 'ghost' or not hud:
             return
         pill = None
-        if t.max_steps != INF:
-            # in a shared cell the pill keeps the height it has alone and shows only when it fits half its slot
+        # in a shared cell the pill keeps the height it has alone and shows only when it fits half its slot
+        ph = round((self.cs if crowded else s) * 0.19)
+        if t.max_steps != INF and digit_scale(ph):
             left = max(0, int(t.max_steps - t.n_steps))
-            pill = pill_sprite(round((self.cs if crowded else s) * 0.19), str(left),
-                               (255, 255, 255) if left else (255, 110, 110))
-            if crowded and pill and pill.get_width() > s / 2:
+            pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
+            if crowded and pill.get_width() > s / 2:
                 pill = None
         if t.max_fuel != INF:
             bh = max(2, round(s * 0.09))
@@ -1298,7 +1296,7 @@ class Renderer:
         return {**self.__dict__, 'screen': None, 'clock': None}  # a copy opens its own window when it first shows
 
 
-@lru_cache(None)
+@lru_cache(512)  # panel numbers change every step, so the cache is bounded
 def text_sprite(s, px, color):
     w, h = int(font(px).getlength(s)) + 2, int(px * 1.4)
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
