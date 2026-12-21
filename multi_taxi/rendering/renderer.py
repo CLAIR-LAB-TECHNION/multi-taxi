@@ -1276,17 +1276,21 @@ class Renderer:
         out[top - y0:bottom - y0, left - x0:right - x0] = frame[top:bottom, left:right]
         return out
 
-    def show(self, fps):
-        """Shows the last drawn frame in the "Multi-Taxi" window, opened on first use, at most `fps` times a second."""
+    def show(self, fps=None):
+        """
+        Shows the last drawn frame in the "Multi-Taxi" window, opened on first use. With `fps` it first waits until
+        1 / `fps` seconds have passed since the previous frame shown with `fps`.
+        """
         if self.clock is None:
             pygame.display.init()
             pygame.display.set_caption('Multi-Taxi')
             self.screen = pygame.display.set_mode(self.size)
             self.clock = pygame.time.Clock()
+        if fps:
+            self.clock.tick(fps)
         pygame.event.pump()
         self.screen.blit(self.frame, (0, 0))
         pygame.display.flip()
-        self.clock.tick(fps)
 
     def close(self):
         if self.clock is not None:

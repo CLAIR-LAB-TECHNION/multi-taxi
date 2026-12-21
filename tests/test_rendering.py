@@ -1,5 +1,6 @@
 import copy
 import sys
+import time
 from itertools import combinations
 from unittest.mock import patch
 
@@ -404,3 +405,31 @@ def test_fixed_locations_redraw_the_window(monkeypatch, wrapper):
     env.render()
     assert np.array_equal(after_reset, window())
     env.close()
+
+
+def record_flips():
+    flips = []
+    return flips, patch.object(pygame.display, 'flip', side_effect=lambda: flips.append(time.perf_counter()))
+
+
+def test_human_pacing(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
+    env = multi_taxi_v0.parallel_env(render_mode='human')
+    flips, flip = record_flips()
+    with flip, patch.object(pygame.event, 'pump', wraps=pygame.event.pump) as pump:
+        env.reset(seed=0)
+        time.sleep(0.3)  # a pause longer than a frame
+        env.step({'taxi_0': 0})
+        env.step({'taxi_0': 0})
+        start = time.perf_counter()
+        env.render()  # shows at once
+        render_time = time.perf_counter() - start
+        env.step({'taxi_0': 0})
+    env.close()
+
+    frame = 1 / env.metadata['render_fps']
+    _, first_step, second_step, _, third_step = flips
+    assert second_step - first_step > frame * 0.9 and third_step - second_step > frame * 0.9
+    assert render_time < frame / 2
+    assert pump.call_count == 5
+

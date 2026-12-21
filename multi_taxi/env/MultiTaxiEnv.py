@@ -119,12 +119,13 @@ class MultiTaxiEnv(ParallelEnv):
 
     Rendering:
     the "human" and "rgb_array" render modes draw the environment with pygame (`pip install "multi-taxi[render]"`) as a
-    top-down city. "rgb_array" returns the drawing as an RGB array and "human" shows it in a window that is redrawn at
-    the end of `reset` and `step`. taxis are cars in their colors with their ID on the roof, a fuel bar and the steps
-    they have left. riders float above their taxi, and riders stuck in a dead taxi sit in a tray behind a padlock.
-    waiting passengers wave with their ID and destinations are pins in the passenger's color. dead taxis are greyed with
-    the cause of death marked. taxis cleared by `clear_dead_taxis` are drawn as faint ghosts only while they hold
-    riders. the optional side panel lists every taxi and passenger in detail.
+    top-down city. "rgb_array" returns the drawing as an RGB array and "human" shows it in a window. `reset` and `step`
+    redraw the window once 1 / `render_fps` seconds have passed since their previous frame, so each of their frames
+    stays on screen for at least that long. `render` redraws it at once. taxis are cars in their colors with their ID on
+    the roof, a fuel bar and the steps they have left. riders float above their taxi, and riders stuck in a dead taxi
+    sit in a tray behind a padlock. waiting passengers wave with their ID and destinations are pins in the passenger's
+    color. dead taxis are greyed with the cause of death marked. taxis cleared by `clear_dead_taxis` are drawn as faint
+    ghosts only while they hold riders. the optional side panel lists every taxi and passenger in detail.
     the "ansi" render mode returns the environment as ANSI text. highlighted positions indicate taxi positions, colored
     "P" values indicate passenger locations and matching colored "D" values indicate the passengers' respective
     destinations. note that values may overlap, e.g. two passengers at the same location. Since it is not possible to
@@ -477,7 +478,7 @@ class MultiTaxiEnv(ParallelEnv):
         observations = self.__observe_all()
 
         if self.render_mode == 'human':
-            self.render()
+            self.__show(self.metadata['render_fps'])
 
         infos = {agent: {} for agent in self.agents}
         return observations, infos
@@ -513,7 +514,7 @@ class MultiTaxiEnv(ParallelEnv):
                 self.agents.remove(taxi_name)
 
         if self.render_mode == 'human':
-            self.render()
+            self.__show(self.metadata['render_fps'])
 
         return obs, rewards, terms, truncs, infos
 
@@ -529,11 +530,11 @@ class MultiTaxiEnv(ParallelEnv):
                                        f'{self.metadata["render_modes"]}')
             return
 
-        if self.render_mode in ['human', 'rgb_array']:
-            frame = self.__renderer.draw(self.__state, self.__dead_taxi_names())
-            if self.render_mode == 'rgb_array':
-                return frame
-            self.__renderer.show(self.metadata['render_fps'])
+        if self.render_mode == 'rgb_array':
+            return self.__renderer.draw(self.__state, self.__dead_taxi_names())
+
+        if self.render_mode == 'human':  # shows the current state at once
+            self.__show()
             return
 
         if self.render_mode == 'ansi_rgb_array':  # the ANSI text image of the current state
@@ -553,6 +554,10 @@ class MultiTaxiEnv(ParallelEnv):
     def close(self):
         if self.__renderer is not None:
             self.__renderer.close()
+
+    def __show(self, fps=None):
+        self.__renderer.draw(self.__state, self.__dead_taxi_names())
+        self.__renderer.show(fps)
 
     def state(self):
         return self.__state.copy()
