@@ -1195,7 +1195,8 @@ class Renderer:
                 ox = c['order'] + j * 1.0 * rh
                 if p.id in order:
                     rs = rank_sprite(round(rh * 0.72), order[p.id])
-                    g.blit(rs, (round(ox), round(rh * 0.14)))
+                    if rs:
+                        g.blit(rs, (round(ox), round(rh * 0.14)))
                 else:
                     self.text(g, '-', ox + 0.2 * rh, rh / 2, PANEL_DIM)
         return g

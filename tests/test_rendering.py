@@ -31,8 +31,8 @@ def test_render_modes(monkeypatch):
 @pytest.mark.parametrize('domain_map', [maps.DEFAULT_MAP, maps.SMALL_MAP, maps.BIG_MAP] +
                          [['+---+'] + ['| : |'] * height + ['+---+'] for height in (1, 2, 3)])
 def test_frame_shape(domain_map, cell_size, side_panel):
-    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=domain_map, render_mode='rgb_array',
-                                     render_cell_size=cell_size, render_side_panel=side_panel)
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=domain_map, pickup_order=[1, 0],
+                                     render_mode='rgb_array', render_cell_size=cell_size, render_side_panel=side_panel)
     env.reset(seed=0)
     frame = env.render()
 
