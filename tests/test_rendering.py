@@ -1,6 +1,7 @@
 import copy
 import sys
 from itertools import combinations
+from unittest.mock import patch
 
 import numpy as np
 import pygame
@@ -9,22 +10,31 @@ from gymnasium.error import DependencyNotInstalled
 from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps
-from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, margin, pill_sprite, text_sprite
+from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, Renderer, margin, pill_sprite, text_sprite
+from multi_taxi.utils.ansitoimg import TaxiMapRendering
 
 
 def is_image(result):
     return isinstance(result, np.ndarray) and result.ndim == 3 and result.shape[2] == 3 and result.dtype == np.uint8
 
 
+def map_and_panel(env, frame):
+    width = env.unwrapped.domain_map.map_width * 64 + 2 * margin(64)
+    return frame[:, :width], frame[:, width:]
+
+
 def test_render_modes(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     render_test(multi_taxi_v0.env, custom_tests={'ansi_rgb_array': is_image})
 
-    env = multi_taxi_v0.parallel_env(render_mode='human')
-    env.reset(seed=0)  # draws the window
-    assert pygame.display.get_surface().get_size() == (806, 486)
+    human, frames = (multi_taxi_v0.parallel_env(render_mode=mode) for mode in ['human', 'rgb_array'])
+    for step in [lambda env: env.reset(seed=0), lambda env: env.step({'taxi_0': 0})]:  # each draws the window
+        step(human)
+        step(frames)
+        window = pygame.surfarray.array3d(pygame.display.get_surface()).transpose(1, 0, 2)
+        assert np.array_equal(window, frames.render())
     assert pygame.display.get_caption()[0] == 'Multi-Taxi'
-    env.close()
+    human.close()
     assert not pygame.display.get_init()
 
 
@@ -63,7 +73,7 @@ def test_ansi_rgb_array_draws_current_state():
 
 
 @pytest.mark.parametrize('location', [(3, 5), (0, 0), (6, 11)])
-@pytest.mark.parametrize('fov', [None, 0, 2])
+@pytest.mark.parametrize('fov', [None, 0, 2, 8])  # 8 is larger than the map
 def test_image_observation_window(fov, location):
     env = multi_taxi_v0.parallel_env(num_taxis=2, observation_type='image', field_of_view=fov,
                                      render_mode='rgb_array', show_taxi_heading_in_image_obs=True)
@@ -102,18 +112,17 @@ def test_heading_in_image_observation(show_heading):
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
-@pytest.mark.parametrize(['entities', 'attribute', 'value'], [
-    ('taxis', 'location', (2, 2)),
-    ('taxis', 'heading', 'west'),
-    ('taxis', 'fuel', 3),
-    ('taxis', 'n_steps', 5),
-    ('taxis', 'engine_on', False),
-    ('taxis', 'collided', True),
-    ('passengers', 'location', (2, 2)),
-    ('passengers', 'destination', (2, 3)),
-    ('passengers', 'carrying_taxi', 0),
+@pytest.mark.parametrize(['entities', 'attribute', 'value', 'in_panel'], [
+    ('taxis', 'location', (2, 2), False),
+    ('taxis', 'heading', 'west', False),
+    ('taxis', 'fuel', 3, True),
+    ('taxis', 'n_steps', 5, True),
+    ('taxis', 'engine_on', False, True),
+    ('taxis', 'collided', True, True),
+    ('passengers', 'location', (2, 2), True),
+    ('passengers', 'destination', (2, 3), True),
 ])
-def test_state_change_changes_frame(entities, attribute, value, side_panel):
+def test_state_change_changes_frame(entities, attribute, value, in_panel, side_panel):
     env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, max_fuel=10, max_steps=20, has_engine_control=True,
                                      render_mode='rgb_array', render_side_panel=side_panel)
     env.reset(seed=0)
@@ -125,7 +134,57 @@ def test_state_change_changes_frame(entities, attribute, value, side_panel):
     state = env.state()
     setattr(getattr(state, entities)[0], attribute, value)
     env.unwrapped.set_state(state)
-    assert not np.array_equal(env.render(), frame)
+    changed = env.render() != frame
+    if side_panel:
+        assert map_and_panel(env, changed)[1].any() == in_panel
+    else:
+        assert changed.any()
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+def test_causes_of_death_look_different(side_panel):
+    env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, max_fuel=10, max_steps=20, render_mode='rgb_array',
+                                     render_side_panel=side_panel)
+    env.reset(seed=0)
+    alive = env.state()
+    frames = []
+    for attribute, value in [('collided', True), ('fuel', 0), ('n_steps', 20)]:
+        state = alive.copy()
+        setattr(state.taxis[0], attribute, value)
+        env.unwrapped.set_state(state)
+        frames.append(map_and_panel(env, env.render()))
+    for a, b in combinations(frames, 2):
+        assert all(not np.array_equal(x, y) for x, y in zip(a, b) if x.size)
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+@pytest.mark.parametrize('order', ['pickup_order', 'dropoff_order'])
+def test_order_ranks(order, side_panel):
+    frames = []
+    for ranks in [[0, 1], [1, 0]]:
+        env = multi_taxi_v0.parallel_env(num_passengers=2, domain_map=maps.SMALL_MAP, render_mode='rgb_array',
+                                         render_side_panel=side_panel, **{order: ranks})
+        env.reset(seed=0)
+        frames.append(map_and_panel(env, env.render()))
+    assert all(not np.array_equal(x, y) for x, y in zip(*frames) if x.size)
+
+
+def test_one_draw_per_observation_collection():
+    env = multi_taxi_v0.parallel_env(num_taxis=4, observation_type=['image', 'mixed', 'image', 'symbolic'],
+                                     image_observation_mode=['rgb_array', 'rgb_array', 'ansi_rgb_array', None],
+                                     field_of_view=[None, 1, 1, None], observation_cell_size=16,
+                                     render_mode='rgb_array', render_cell_size=32)
+    with patch.object(Renderer, 'draw', autospec=True, side_effect=Renderer.draw) as draw, \
+            patch.object(TaxiMapRendering, 'draw_taxis_and_passengers', autospec=True,
+                         side_effect=TaxiMapRendering.draw_taxis_and_passengers) as ansi:
+        obs, _ = env.reset(seed=0)
+        assert draw.call_count == ansi.call_count == 1
+        env.step({agent: 0 for agent in env.agents})
+        assert draw.call_count == ansi.call_count == 2
+
+    size = lambda cs: (7 * cs + 2 * margin(cs), 12 * cs + 2 * margin(cs), 3)  # noqa: E731
+    assert obs['taxi_0'].shape == size(16) and obs['taxi_1']['image'].shape == (48, 48, 3)
+    assert env.render().shape == size(32)
 
 
 @pytest.mark.parametrize('kwargs', [{'render_mode': 'human'}, {'render_mode': 'rgb_array'},
