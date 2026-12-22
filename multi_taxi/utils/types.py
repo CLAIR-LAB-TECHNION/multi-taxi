@@ -60,7 +60,7 @@ class Event(Enum):
     BAD_FUEL = auto()  # refuel performed at location with a fuel station of the wrong type
     USE_ENGINE_WHILE_NO_FUEL = auto()  # attempt to move while fuel capacity is at 0
     STUCK_WITHOUT_FUEL = auto()  # at current step fuel capacity dropped 0 and not on a correct fuel station
-    OUT_OF_TIME = auto()  # environment has been running for more steps than the maximum steps for taxi
+    OUT_OF_TIME = auto()  # at current step taxi reached its maximum number of steps
     HIT_OBSTACLE = auto()  # hit some obstacle in the domain map
     COLLISION = auto()  # collision occurred at this step
     DEAD = auto()  # taxi has collided in a past step and cannot act (replaces STEP)
