@@ -1078,11 +1078,13 @@ class Renderer:
     def tray_place(self, x, y, s, n, icon, crowded, cell_x, cell_y, own_slot):
         """
         The height of a stuck tray of n riders and the area it shows in. In a shared cell the tray starts at a legible
-        height and may reach past its slot inside the cell, or with own_slot stays in its taxi's slot. It shrinks until
-        it fits and is cut at the edges when 3 px is not enough.
+        height and may reach past its slot inside the cell, or with own_slot stays in its taxi's slot. It always starts
+        after the taxi's status icon. It shrinks until it fits and is cut at the edges when 3 px is not enough.
         """
         cs = self.cs
         left, top, right, bottom = (x, y, x + s, y + s) if own_slot else (cell_x, cell_y, cell_x + cs, cell_y + cs)
+        if self.icon_area(x, y, s, icon):
+            left = max(left, x + round(s * 0.36))
         h = max(round(s * 0.22), min(13, round(cs * 0.2)) if crowded else 3)
         while h > 3 and tray_width(h, n) > right - left:
             h -= 1

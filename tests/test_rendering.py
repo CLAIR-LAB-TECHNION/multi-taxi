@@ -727,3 +727,28 @@ def test_long_steps_pill_stays_in_its_cell():
     x = margin(35) + 2 * 35
     changed[x:x + 35, x:x + 35] = False
     assert not changed.any()
+
+
+@pytest.mark.parametrize('riders', [1, 2, 4])
+@pytest.mark.parametrize(['num_taxis', 'rider_taxi'], [(1, 0), (2, 0), (2, 1)])  # alone, left slot, right slot
+@pytest.mark.parametrize('cell_size', [48, 64])
+def test_stuck_tray_leaves_its_own_icon_visible(cell_size, num_taxis, rider_taxi, riders):
+    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=riders, domain_map=maps.SMALL_MAP,
+                                     max_fuel=10, render_mode='rgb_array', render_cell_size=cell_size)
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:  # the rider's taxi and any after it are out of fuel, SMALL_MAP has no stations
+        taxi.location, taxi.fuel = (2, 2), 0 if taxi.id >= rider_taxi else 10
+    for passenger in state.passengers:
+        passenger.location = passenger.destination = (0, 0)  # arrived, so not drawn until picked up
+    env.unwrapped.set_state(state)
+    frame = env.render()
+    for passenger in state.passengers:
+        passenger.location = (2, 2)
+        state.taxis[rider_taxi].pick_up(passenger)
+
+    x = margin(cell_size) + 2 * cell_size
+    s = cell_size // num_taxis  # one or two slots across the cell
+    icon = Renderer.icon_area(x + rider_taxi * s, x + (cell_size - s) // 2, s, 'fuel')
+    area = np.s_[icon.top:icon.bottom, icon.left:icon.right]
+    assert np.array_equal(env.render()[area], frame[area])
