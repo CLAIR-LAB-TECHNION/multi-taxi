@@ -369,28 +369,71 @@ def chip_sprite(d, text, color):
     return to_surface(img)
 
 
+@lru_cache(None)
+def body_spot(s, heading, kind, L):
+    """The pixel nearest to the middle of a car's slot that shows the taxi's color."""
+    a, b = (np.frombuffer(pygame.image.tobytes(car_sprite(s, color, heading, kind, L), 'RGBA'), np.uint8)
+            .reshape(s, s, 4).astype(int) for color in ('red', 'blue'))
+    shows = np.abs(a - b)[..., :3].sum(-1) * a[..., 3]
+    y, x = np.nonzero(shows * 2 >= shows.max())
+    i = np.argmin((2 * x + 1 - s) ** 2 + (2 * y + 1 - s) ** 2)
+    return int(x[i]), int(y[i])
+
+
+def digits_area(badge, text):
+    """Where the digits of an ID badge are."""
+    k = digit_scale(badge.h)
+    area = pygame.Rect(0, 0, digits_width(text, k), 5 * k)
+    area.topleft = badge.x + int(round((badge.w - area.w) / 2)), badge.y + int(round((badge.h - area.h) / 2))
+    return area
+
+
+def fit(options, area, own, avoid):
+    """
+    The first of `options`, pairs of a rect and a detail, that has a free place, moved to the free place nearest to it,
+    or None. A free place lies in `area`, keeps clear of the rects in `avoid` and has at least three quarters in `own`.
+    """
+    taken = None
+    for home, detail in options:
+        (w, h), part = home.size, home.clip(own)
+        if area.contains(home) and 4 * part.w * part.h >= 3 * w * h and home.collidelist(avoid) < 0:
+            return home, detail
+        if w > area.w or h > area.h:
+            continue
+        if taken is None:  # summed over rows and columns, so that the total of any rect takes 4 lookups
+            taken = np.zeros((area.h + 1, area.w + 1), np.int32)
+            for i in area.collidelistall(avoid):
+                r = avoid[i].clip(area).move(1 - area.x, 1 - area.y)
+                taken[r.top:r.bottom, r.left:r.right] = 1
+            taken = taken.cumsum(0).cumsum(1)
+        # places with less than a quarter of the width or height outside `own`, every pixel of them
+        x0, x1 = max(area.x, own.x - w // 4) - area.x, min(area.right, own.right + w // 4) - w - area.x
+        y0, y1 = max(area.y, own.y - h // 4) - area.y, min(area.bottom, own.bottom + h // 4) - h - area.y
+        if x1 < x0 or y1 < y0:
+            continue
+        rows, below = slice(y0, y1 + 1), slice(y0 + h, y1 + h + 1)
+        cols, beyond = slice(x0, x1 + 1), slice(x0 + w, x1 + w + 1)
+        total = taken[below, beyond] - taken[rows, beyond] - taken[below, cols] + taken[rows, cols]
+        y, x = np.nonzero(total == 0)
+        if not len(x):
+            continue
+        x, y = x + x0 + area.x, y + y0 + area.y
+        wide = np.minimum(x + w, own.right) - np.maximum(x, own.x)
+        high = np.minimum(y + h, own.bottom) - np.maximum(y, own.y)
+        far = np.where(4 * wide * high >= 3 * w * h, abs(x - home.x) + abs(y - home.y), 1 << 20)
+        i = far.argmin()
+        if far[i] < 1 << 20:
+            return pygame.Rect(x[i], y[i], w, h), detail
+    return None
+
+
 def chip_options(slot, n):
-    """
-    Rows of n rider chips in a slot, from the approved size down and at the top first, then as many 1 px chips as the
-    slot holds.
-    """
+    """Rows of n rider chips at the top of a slot, from the approved size down to 1 px."""
     x, y, s = slot.x, slot.y, slot.w
     for d in range(min(s, max(4, round(min(s * 0.21, s * 0.62 / n)))), 0, -1):
         per_row = min(n, s // d)
-        w, h = per_row * d, math.ceil(n / per_row) * d
-        if h <= s:
-            yield from ((pygame.Rect(left, top, w, h), (d, per_row, n))
-                        for top in (y + round(s * 0.005), y + (s - h) // 2, y + s - h)
-                        for left in (round(x + (s - w) / 2), x + s - w, x))
-    if n > s * s:
-        yield slot.copy(), (1, s, s * s)
-
-
-def car_core(slot):
-    """The middle of a car's slot, which riders leave clear when they can so the car's colour shows."""
-    core = pygame.Rect(0, 0, max(1, slot.w // 8), max(1, slot.w // 8))
-    core.center = slot.center
-    return core
+        w = per_row * d
+        yield pygame.Rect(round(x + (s - w) / 2), y + round(s * 0.005), w, math.ceil(n / per_row) * d), (d, per_row, n)
 
 
 def own_space(zone, slots, s, slot):
@@ -1060,37 +1103,51 @@ class Renderer:
         """
         Where the overlays of the taxis in a cell's taxi zone go, as one dict per taxi from 'badge', 'icon', 'riders',
         'gauge' and 'pill' to an (area, detail) pair. Every overlay stays in the zone, a badge on its own car, and the
-        others never overlap. Riders are placed first, then status icons, gauges and pills. Each takes its first option
-        that keeps clear of what is placed and of the first choices of other taxis' overlays of its rank and of the
-        overlays after it, or else its first option that keeps clear of what is placed, or is left out.
+        others never overlap or cover the digits of a badge. Riders are placed first, then status icons, gauges and
+        pills. Each takes its first option that keeps clear of what is placed and of the first choices of other taxis'
+        overlays of its rank and of the overlays after it, or else its first option that keeps clear of what is placed,
+        or is left out. Riders may move to the nearest free place, chips in their slot and trays in the zone but with
+        three quarters in their taxi's own space, so they never look like another taxi's. They cover digits or the
+        color of a car, and then show fewer riders, only when no place is left.
         """
-        options = [self.options(zone, own_space(zone, slots, s, slot), pygame.Rect(slot, (s, s)), t, kind,
-                                len(taxis) > 1) for slot, (t, kind) in zip(slots, taxis)]
-        # the middle of every car and the digits of every ID badge, which riders cover only when they must
-        bodies = [car_core(pygame.Rect(slot, (s, s))) for slot in slots]
-        bodies += [o['badge'][0].inflate(-4, -4) for o in options if 'badge' in o]
+        cars = [pygame.Rect(slot, (s, s)) for slot in slots]
+        options = [self.options(car, t, kind, len(taxis) > 1) for car, (t, kind) in zip(cars, taxis)]
+        digits = [digits_area(o['badge'][0], str(t.id)) for o, (t, _) in zip(options, taxis) if 'badge' in o]
+        bodies = digits + [self.car_core(car, t, kind, len(taxis) > 1) for car, (t, kind) in zip(cars, taxis)]
+        places = [(zone, own_space(zone, slots, s, slot)) if kind in DEAD else (car, car)
+                  for car, slot, (_, kind) in zip(cars, slots, taxis)]
 
-        def choices(o, what, *avoids):  # the options that keep clear of the first of `avoids`, then of the next
-            for shown in range(o['n'], 0, -1) if what == 'riders' else [()]:  # fewer riders only when all do not fit
-                for avoid in avoids:
-                    for covers in (False, True) if what == 'riders' else [False]:
-                        yield from (p for p in (o[what](shown) if shown else o[what]())
-                                    if p[0].collidelist(avoid) < 0
-                                    and (what != 'riders' or (p[0].collidelist(bodies) >= 0) == covers))
+        def choose(i, what, placed, wanted):
+            o = options[i]
+            if what == 'riders':
+                return next((p for shown in range(min(o['n'], zone.w * zone.h), 0, -1)
+                             for avoid in (placed + bodies + wanted, placed + bodies, placed)
+                             for p in [fit(o[what](shown), *places[i], avoid)] if p), None)
+            return next((p for avoid in (placed + digits + wanted, placed + digits) for p in o[what]()
+                         if p[0].collidelist(avoid) < 0), None)
 
-        firsts = [{w: f[0] for w in RANKS if w in o for f in [next(choices(o, w, []), None)] if f} for o in options]
+        firsts = [{what: first[0] for what in RANKS if what in o for first in [choose(i, what, [], [])] if first}
+                  for i, o in enumerate(options)]
         chosen, taken = [{'badge': o['badge']} if 'badge' in o else {} for o in options], []
         for rank, what in enumerate(RANKS):
             later = [f[w] for f in firsts for w in RANKS[rank + 1:] if w in f]
-            for i, (o, c) in enumerate(zip(options, chosen)):
+            for i, c in enumerate(chosen):
                 others = [f[what] for j, f in enumerate(firsts) if j != i and what in f]
-                pick = next(choices(o, what, taken + others + later, taken), None) if what in o else None
+                pick = choose(i, what, taken, others + later) if what in options[i] else None
                 if pick:
                     c[what] = pick
                     taken.append(pick[0])
         return chosen
 
-    def options(self, zone, own, slot, t, kind, crowded):
+    def car_core(self, slot, t, kind, crowded):
+        """A spot at the middle of a taxi's car that shows its color."""
+        heading, L = self.pose(t, kind, crowded)
+        x, y = body_spot(slot.w, heading, kind, L)
+        core = pygame.Rect(0, 0, max(1, slot.w // 8), max(1, slot.w // 8))
+        core.center = slot.x + x, slot.y + y
+        return core
+
+    def options(self, slot, t, kind, crowded):
         """A taxi's badge, its number of riders n, and a function for each of its other overlays that yields its options
         in the order it prefers them. The one for riders takes how many of them to show."""
         x, y, s = slot.x, slot.y, slot.w
@@ -1110,8 +1167,11 @@ class Renderer:
                                    for e in range(d, 2, -1))
         out['n'] = n = len(t.passengers)
         if n and kind in DEAD:
-            home = x + round(s * (0.36 if 'icon' in out else 0.06))
-            out['riders'] = lambda shown: self.tray_options(zone, own, slot, home, n, shown, crowded)
+            home = x + round(s * (0.36 if 'icon' in out else 0.06)), y + round(s * 0.01)
+            # from the legible height a shared cell keeps down to 3 px
+            tallest = max(round(s * 0.22), min(13, round(self.cs * 0.2)) if crowded else 3)
+            out['riders'] = lambda shown: ((pygame.Rect(*home, tray_width(h, shown), h), (h, shown))
+                                           for h in range(tallest, 2, -1))
         elif n:
             out['riders'] = lambda shown: chip_options(slot, shown)
         if not hud or kind == 'ghost':
@@ -1122,7 +1182,8 @@ class Renderer:
             pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
             if pill.get_width() <= (s / 2 if crowded else round(s * 0.97)):  # in a shared cell, half its slot
                 area = pill.get_rect(topleft=(x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - ph))
-                out['pill'] = lambda: iter([(area, pill)])
+                corner = pill.get_rect(bottomright=slot.bottomright)
+                out['pill'] = lambda: iter([(area, pill), (corner, pill)])
             else:
                 pill = None
         bh = max(2, round(s * 0.09))
@@ -1133,23 +1194,6 @@ class Renderer:
             out['gauge'] = lambda: ((pygame.Rect(x + round(s * 0.06), y + round(s * 0.95) - bh, w, bh),
                                      gauge(w, t.fuel, t.max_fuel)) for w in range(bw, 2 * bh - 1, -1))
         return out
-
-    def tray_options(self, zone, own, slot, home, n, shown, crowded):
-        """
-        Stuck trays of `shown` of n riders in the zone, then in the slot, at the top of the slot and starting at `home`
-        when they can, else in rows down the area and at the slot's sides, from the legible height a shared cell keeps
-        down to 3 px, which is the only height with fewer riders. At least three quarters of a tray lie in the taxi's
-        own space, so it never looks like another taxi's.
-        """
-        s, top = slot.w, slot.y + round(slot.w * 0.01)
-        h0 = max(round(s * 0.22), min(13, round(self.cs * 0.2)) if crowded else 3)
-        return ((pygame.Rect(x, y, w, h), (h, shown))
-                for h in (range(h0, 2, -1) if shown == n else [3]) for a in (zone, slot)
-                for w in [tray_width(h, shown)] if w <= a.w and h <= a.h
-                for y in dict.fromkeys([max(a.top, min(top, a.bottom - h)), *range(a.top, a.bottom - h, h),
-                                        a.bottom - h])
-                for x in dict.fromkeys(max(a.left, min(left, a.right - w)) for left in (home, slot.x, slot.right - w))
-                for part in [pygame.Rect(x, y, w, h).clip(own)] if 4 * part.w * part.h >= 3 * w * h)
 
     def items(self, f, x, y, w, h, small, ranks):
         """Waiting passengers and destination pins packed into a w x h box."""
