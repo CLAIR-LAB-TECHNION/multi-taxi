@@ -710,3 +710,20 @@ def test_stuck_tray_avoids_another_taxis_status_icon(cell_size, riders, other_ri
     cell = np.s_[x:x + cell_size, x:x + cell_size]
     columns = np.nonzero((env.render()[cell] != before[cell]).any(-1).any(0))[0]
     assert columns.max() < cell_size // 2
+
+
+def test_long_steps_pill_stays_in_its_cell():
+    env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, max_steps=10_000_000, render_mode='rgb_array',
+                                     render_cell_size=35)
+    env.reset(seed=0)
+    state = env.state()
+    state.taxis[0].location = (2, 2)
+    state.passengers[0].location = state.passengers[0].destination = (0, 0)  # arrived, so not drawn
+    env.unwrapped.set_state(state)
+    frame = env.render()  # 10000000 steps left, a pill wider than the cell
+    state.taxis[0].n_steps = 1
+    changed = (env.render() != frame).any(-1)
+
+    x = margin(35) + 2 * 35
+    changed[x:x + 35, x:x + 35] = False
+    assert not changed.any()

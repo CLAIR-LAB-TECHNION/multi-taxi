@@ -1057,12 +1057,13 @@ class Renderer:
         if kind == 'ghost' or self.layout != 'map':
             return None, None, y + s
         pill = fuel = None
-        # in a shared cell the pill keeps the height it has alone and shows only when it fits half its slot
+        # in a shared cell the pill keeps the height it has alone and shows only when it fits half its slot.
+        # alone it shows when it fits its slot
         ph = round((self.cs if crowded else s) * 0.19)
         if t.max_steps != INF and digit_scale(ph):
             left = max(0, int(t.max_steps - t.n_steps))
             pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
-            if crowded and pill.get_width() > s / 2:
+            if pill.get_width() > (s / 2 if crowded else round(s * 0.97)):
                 pill = None
         bh = max(2, round(s * 0.09))
         if t.max_fuel != INF and bh <= s:  # no gauge in a slot shorter than the gauge
