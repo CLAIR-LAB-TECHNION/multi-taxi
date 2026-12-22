@@ -1,7 +1,6 @@
 import pytest
 
-from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType
-from multi_taxi.utils.types import Event
+from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType, Event
 
 movements = {
     0: (1, 0),  # south
