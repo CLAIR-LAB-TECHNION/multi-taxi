@@ -620,19 +620,27 @@ def test_tiny_rider_chips_keep_their_colour(cell_size, riders, pin):
     assert not np.array_equal(*frames)
 
 
-@pytest.mark.parametrize(['cell_size', 'live_riders'], [(32, 4), (64, 7)])
-def test_live_riders_beside_a_stuck_tray(cell_size, live_riders):
-    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=live_riders + 3, domain_map=maps.SMALL_MAP,
-                                     max_fuel=10, render_mode='rgb_array', render_cell_size=cell_size)
+@pytest.mark.parametrize(['cell_size', 'num_taxis', 'live_riders', 'stuck', 'waiting', 'fuel'], [
+    (32, 2, 4, 1, True, True), (64, 2, 7, 1, True, True), (20, 2, 3, 1, True, True),  # beside a stuck tray
+    (26, 5, 3, 2, False, False),  # beside two trays moved into their own slots
+    (32, 2, 6, 0, False, False),  # beside another live taxi
+])
+def test_every_live_rider_shows_in_a_shared_cell(cell_size, num_taxis, live_riders, stuck, waiting, fuel):
+    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=live_riders + 1 + stuck + waiting,
+                                     domain_map=maps.SMALL_MAP, max_fuel=[10 if fuel else None] + [1] * stuck +
+                                     [None] * (num_taxis - 1 - stuck), render_mode='rgb_array',
+                                     render_cell_size=cell_size)
     env.reset(seed=0)
     base = env.state()
-    live, dead = base.taxis
-    live.location, dead.location, dead.fuel = (2, 2), (2, 2), 0  # out of fuel, SMALL_MAP has no stations
-    for passenger in base.passengers:
+    for taxi in base.taxis:
+        taxi.location = (2, 2)
+    for passenger in base.passengers:  # passengers nobody picks up wait in the cell
         passenger.location, passenger.destination = (2, 2), (0, 0)
+    for taxi in base.taxis[1:1 + stuck]:  # out of fuel, SMALL_MAP has no stations
+        taxi.fuel = 0
+        taxi.pick_up(base.passengers[live_riders + taxi.id])
     for passenger in base.passengers[:live_riders - 1]:
-        live.pick_up(passenger)
-    dead.pick_up(base.passengers[-2])  # the last passenger waits in the cell
+        base.taxis[0].pick_up(passenger)
     x = margin(cell_size) + 2 * cell_size
     cells = []
     for last in live_riders - 1, live_riders:  # two different passengers as the last live rider
