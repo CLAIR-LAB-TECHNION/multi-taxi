@@ -264,8 +264,9 @@ def small_car(s, body, L, kind):
     x0, y0 = (s - w) // 2, (s - n) // 2
     img = Image.new('RGBA', (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    if s < 3:  # no room for details
+    if s < 6:  # no room for details that leave some of the body showing, only a windscreen at the front
         d.rectangle([0, 0, s - 1, s - 1], fill=rgba(body))
+        img.putpixel((s // 2, 0), rgba(GLASS))
         return img
     wheel = (26, 28, 32, 255)
     for f in (0.18, 0.72):
@@ -366,6 +367,30 @@ def chip_sprite(d, text, color):
     if k:
         put_digits(img, text, d / 2, d / 2, k, ink(color))
     return to_surface(img)
+
+
+def chip_options(slot, n):
+    """
+    Rows of n rider chips in a slot, from the approved size down and at the top first, then as many 1 px chips as the
+    slot holds.
+    """
+    x, y, s = slot.x, slot.y, slot.w
+    for d in range(min(s, max(4, round(min(s * 0.21, s * 0.62 / n)))), 0, -1):
+        per_row = min(n, s // d)
+        w, h = per_row * d, math.ceil(n / per_row) * d
+        if h <= s:
+            yield from ((pygame.Rect(left, top, w, h), (d, per_row, n))
+                        for top in (y + round(s * 0.005), y + (s - h) // 2, y + s - h)
+                        for left in (round(x + (s - w) / 2), x + s - w, x))
+    if n > s * s:
+        yield slot.copy(), (1, s, s * s)
+
+
+def car_core(slot):
+    """The middle of a car's slot, which riders leave clear when they can so the car's colour shows."""
+    core = pygame.Rect(0, 0, max(1, slot.w // 8), max(1, slot.w // 8))
+    core.center = slot.center
+    return core
 
 
 def tray_width(h, n):
@@ -808,6 +833,8 @@ STATE_WORDS = {'on': ('driving', (130, 220, 140)), 'off': ('engine off', (200, 2
 LEGEND = [('F', 'F station'), ('G', 'G station'), ('off', 'engine off'), ('fuel', 'out of fuel'),
           ('steps', 'out of steps'), ('crash', 'crashed'), ('lock', 'stuck inside'), ('rank', 'order rank')]
 PAD = 10
+DEAD = ('dead', 'crash', 'ghost')
+RANKS = ('riders', 'icon', 'gauge', 'pill')  # the order overlays are placed in, and the reverse of how they give way
 
 
 def cause(t, kind):
@@ -1017,113 +1044,99 @@ class Renderer:
             d.text((ex + ipx + 0.3 * lh, ey + lh / 2), label, font=font(fpx), fill=PANEL_TEXT, anchor='lm')
 
     # ---------------------------------------------------------------- cell contents
-    def taxi_slot(self, f, x, y, s, t, kind, hud, crowded, cell_x, cell_y, own_slot):
-        L = 0.72 if hud and not crowded else 0.82
-        heading = t.heading if self.show_heading else 'north'
-        f.blit(car_sprite(s, t.color, heading, kind, L), (x, y))
-        dead = kind in ('dead', 'crash', 'ghost')
-        # the ID matters most, so small slots get a relatively larger badge
-        # below 20 px a badge would hide the whole car and its colour, so the colour alone identifies it
-        b = badge_sprite(max(round(s * (0.22 if hud else 0.25)), min(11, round(s * 0.42))), str(t.id), dead) \
-            if s >= 20 else None
-        if b:
-            cx, cy = roof_center(heading, kind, L)
-            f.blit(b, (round(x + cx * s - b.get_width() / 2), round(y + cy * s - b.get_height() / 2)))
-        icon = cause(t, kind) if kind != 'crash' else None
-        icon_area = self.icon_area(x, y, s, icon)
-        if icon_area:
-            f.blit(icon_sprite(icon_area.w, icon), icon_area)
-        riders = sorted(t.passengers, key=lambda p: p.id)
-        pill, fuel, hud_top = self.hud_place(x, y, s, t, kind, crowded)
-        if riders and dead:  # stuck riders in a dark tray with a padlock, after the status icon
-            h, area = self.tray_place(x, y, s, len(riders), icon, crowded, cell_x, cell_y, own_slot)
-            f.blit(stuck_sprite(h, tuple((p.id, p.color) for p in riders)), area, (0, 0, area.w, area.h))
-        elif riders:
-            d, per_row, x0, y0, n = self.chips_place(x, y, s, len(riders), cell_x, cell_y, crowded, hud_top)
-            for i, p in enumerate(riders[:n]):
-                f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
-                       (round(x0 + i % per_row * d), y0 + i // per_row * d))
-        if fuel:
-            bw, bh, fill = fuel
-            f.blit(fuel_bar_sprite(bw, bh, t.fuel_type.value, fill), (x + round(s * 0.06), y + round(s * 0.95) - bh))
-        if pill:
-            f.blit(pill, (x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - pill.get_height()))
+    def pose(self, t, kind, crowded):
+        """A car's heading and its length in its slot."""
+        return t.heading if self.show_heading else 'north', 0.72 if self.layout == 'map' and not crowded else 0.82
 
-    def hud_place(self, x, y, s, t, kind, crowded):
+    def overlays(self, zone, slots, s, taxis):
         """
-        The steps pill and the fuel gauge's width, height and fill that a taxi shows on the map layout, each None when
-        left out, and the top of the space they take in the slot.
+        Where the overlays of the taxis in a cell's taxi zone go, as one dict per taxi from 'badge', 'icon', 'riders',
+        'gauge' and 'pill' to an (area, detail) pair. Every overlay stays in the zone, a badge on its own car, and the
+        others never overlap. Riders are placed first, then status icons, gauges and pills. Each takes its first option
+        that keeps clear of what is placed and of the first choices of other taxis' overlays of its rank and of the
+        overlays after it, or else its first option that keeps clear of what is placed, or is left out.
         """
-        if kind == 'ghost' or self.layout != 'map':
-            return None, None, y + s
-        pill = fuel = None
-        # in a shared cell the pill keeps the height it has alone and shows only when it fits half its slot.
-        # alone it shows when it fits its slot
-        ph = round((self.cs if crowded else s) * 0.19)
+        options = [self.options(zone, pygame.Rect(x, y, s, s), t, kind, len(taxis) > 1)
+                   for (x, y), (t, kind) in zip(slots, taxis)]
+        cores = [car_core(pygame.Rect(slot, (s, s))) for slot in slots]
+
+        def ordered(o, what):  # riders cover a car's middle only when they must
+            for covers in (False, True) if what == 'riders' else (False,):
+                yield from (p for p in o[what]() if what != 'riders' or (p[0].collidelist(cores) >= 0) == covers)
+
+        firsts = [{w: f[0] for w in RANKS if w in o for f in [next(ordered(o, w), None)] if f} for o in options]
+        chosen, taken = [{'badge': o['badge']} if 'badge' in o else {} for o in options], []
+        for rank, what in enumerate(RANKS):
+            later = [f[w] for f in firsts for w in RANKS[rank + 1:] if w in f]
+            for i, (o, c) in enumerate(zip(options, chosen)):
+                others = [f[what] for j, f in enumerate(firsts) if j != i and what in f]
+                for avoid in taken + others + later, taken:
+                    pick = next((p for p in ordered(o, what) if p[0].collidelist(avoid) < 0), None) if what in o \
+                        else None
+                    if pick:
+                        c[what] = pick
+                        taken.append(pick[0])
+                        break
+        return chosen
+
+    def options(self, zone, slot, t, kind, crowded):
+        """A taxi's badge, and a function for each of its other overlays that yields its options in the order it prefers
+        them."""
+        x, y, s = slot.x, slot.y, slot.w
+        hud, out = self.layout == 'map', {}
+        if s >= 20:  # below 20 px a badge would hide the whole car and its colour, so the colour alone identifies it
+            badge = badge_sprite(max(round(s * (0.22 if hud else 0.25)), min(11, round(s * 0.42))), str(t.id),
+                                 kind in DEAD)
+            if badge and badge.get_width() <= s:
+                heading, L = self.pose(t, kind, crowded)
+                cx, cy = roof_center(heading, kind, L)
+                w, h = badge.get_size()
+                area = pygame.Rect(round(x + cx * s - w / 2), round(y + cy * s - h / 2), w, h).clamp(slot)
+                out['badge'] = area, badge
+        icon, d = cause(t, kind) if kind != 'crash' else None, round(s * 0.26)
+        if icon and d >= 3:
+            out['icon'] = lambda: ((pygame.Rect(x + round(s * 0.06), y + round(s * 0.01), e, e), icon_sprite(e, icon))
+                                   for e in range(d, 2, -1))
+        n = len(t.passengers)
+        if n and kind in DEAD:
+            home = x + round(s * (0.36 if 'icon' in out else 0.06))
+            out['riders'] = lambda: self.tray_options(zone, slot, home, n, crowded)
+        elif n:
+            out['riders'] = lambda: chip_options(slot, n)
+        if not hud or kind == 'ghost':
+            return out
+        pill, ph = None, round((self.cs if crowded else s) * 0.19)
         if t.max_steps != INF and digit_scale(ph):
             left = max(0, int(t.max_steps - t.n_steps))
             pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
-            if pill.get_width() > (s / 2 if crowded else round(s * 0.97)):
+            if pill.get_width() <= (s / 2 if crowded else round(s * 0.97)):  # in a shared cell, half its slot
+                area = pill.get_rect(topleft=(x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - ph))
+                out['pill'] = lambda: iter([(area, pill)])
+            else:
                 pill = None
         bh = max(2, round(s * 0.09))
-        if t.max_fuel != INF and bh <= s:  # no gauge in a slot shorter than the gauge
-            bw = round(s * (0.56 if t.max_steps != INF and (pill or not crowded) else 0.84))
-            if crowded and pill:  # the bar ends before the pill
-                bw = min(bw, round(s * 0.91) - pill.get_width() - 1)
-            fuel = bw, bh, gauge(bw, t.fuel, t.max_fuel)
-        top = min([y + s] + [y + round(s * 0.95) - bh] * bool(fuel) +
-                  [y + round(s * 0.985) - ph] * bool(pill))
-        return pill, fuel, top
+        bw = round(s * (0.56 if t.max_steps != INF and (pill or not crowded) else 0.84))
+        if crowded and pill:  # the bar ends before the pill
+            bw = min(bw, round(s * 0.91) - pill.get_width() - 1)
+        if t.max_fuel != INF and bh <= s and bw >= 2 * bh:  # a shorter bar would read full
+            out['gauge'] = lambda: ((pygame.Rect(x + round(s * 0.06), y + round(s * 0.95) - bh, w, bh),
+                                     gauge(w, t.fuel, t.max_fuel)) for w in range(bw, 2 * bh - 1, -1))
+        return out
 
-    def tray_place(self, x, y, s, n, icon, crowded, cell_x, cell_y, own_slot):
+    def tray_options(self, zone, slot, home, n, crowded):
         """
-        The height of a stuck tray of n riders and the area it shows in. In a shared cell the tray starts at a legible
-        height and may reach past its slot inside the cell, or with own_slot stays in its taxi's slot. It always starts
-        after the taxi's status icon. It shrinks until it fits and is cut at the edges when 3 px is not enough.
+        Stuck trays of n riders in the zone, then in the slot, at the top of the slot and starting at `home` when they
+        can, else in rows down the area and at its edges, from the legible height a shared cell keeps down to 3 px, then
+        trays of fewer riders.
         """
-        cs = self.cs
-        left, top, right, bottom = (x, y, x + s, y + s) if own_slot else (cell_x, cell_y, cell_x + cs, cell_y + cs)
-        if self.icon_area(x, y, s, icon):
-            left = max(left, x + round(s * 0.36))
-        h = max(round(s * 0.22), min(13, round(cs * 0.2)) if crowded else 3)
-        while h > 3 and tray_width(h, n) > right - left:
-            h -= 1
-        x0 = max(left, min(x + (round(s * 0.36) if icon else round(s * 0.06)), right - tray_width(h, n)))
-        y0 = max(top, min(y + round(s * 0.01), bottom - h))
-        return h, pygame.Rect(x0, y0, min(tray_width(h, n), right - x0), min(h, bottom - y0))
-
-    def chips_place(self, x, y, s, n, cell_x, cell_y, own_slot, bottom):
-        """
-        The size of rider chips, how many fill a row, where the rows start and how many of the n riders fit. The rows
-        run across the cell, or with own_slot across the taxi's slot, and end above `bottom` unless no row fits there.
-        """
-        left, top, width = (x, y, s) if own_slot else (cell_x, cell_y, self.cs)
-        if bottom <= top:
-            bottom = top + width
-        d = max(4, round(min(s * 0.21, s * 0.62 / n)))
-        while d > 1 and n > (width // d) * ((bottom - top) // d):  # smaller only when the rows would not fit
-            d -= 1
-        n = min(n, (width // d) * ((bottom - top) // d))
-        per_row = min(n, width // d)
-        x0 = max(left, min(x + (s - per_row * d) / 2, left + width - per_row * d))
-        y0 = min(y + round(s * 0.005), bottom - math.ceil(n / per_row) * d)
-        return d, per_row, x0, y0, n
-
-    @staticmethod
-    def icon_area(x, y, s, icon):
-        """Where a taxi's status icon is drawn, or None when it has none or it would be under 3 px."""
-        d = round(s * 0.26)
-        return pygame.Rect(x + round(s * 0.06), y + round(s * 0.01), d, d) if icon and d >= 3 else None
-
-    def riders_area(self, x, y, s, t, kind, cell_x, cell_y):
-        """Where a taxi in a shared cell draws its riders when its tray may reach past its slot."""
-        n = len(t.passengers)
-        if kind in ('dead', 'crash', 'ghost'):
-            icon = cause(t, kind) if kind != 'crash' else None
-            return self.tray_place(x, y, s, n, icon, True, cell_x, cell_y, False)[1]
-        hud_top = self.hud_place(x, y, s, t, kind, True)[2]
-        d, per_row, x0, y0, n = self.chips_place(x, y, s, n, cell_x, cell_y, True, hud_top)
-        return pygame.Rect(round(x0), y0, per_row * d, math.ceil(n / per_row) * d)
+        s, top = slot.w, slot.y + round(slot.w * 0.01)
+        h0 = max(round(s * 0.22), min(13, round(self.cs * 0.2)) if crowded else 3)
+        return ((pygame.Rect(x, y, w, h), (h, m))
+                for m in range(n, 0, -1) for h in (range(h0, 2, -1) if m == n else [3]) for a in (zone, slot)
+                for w in [tray_width(h, m)] if w <= a.w and h <= a.h
+                for y in dict.fromkeys([max(a.top, min(top, a.bottom - h)), *range(a.top, a.bottom - h, h),
+                                        a.bottom - h])
+                for x in dict.fromkeys([max(a.left, min(home, a.right - w)), a.left, a.right - w]))
 
     def items(self, f, x, y, w, h, small, ranks):
         """Waiting passengers and destination pins packed into a w x h box."""
@@ -1143,37 +1156,50 @@ class Renderer:
                 spr = pin_sprite(b, p.color, p.id, ranks[1].get(p.id, 0))
             f.blit(spr, (cx, cy))
 
-    def draw_cell(self, f, r, c, taxis, small, ranks):
+    def plan(self, r, c, taxis, n_small):
+        """The box of waiting passengers and pins, the taxi zone, the taxis that fit it, their slots and slot size, and
+        their overlays, for the cell at row r and column c with these taxis and n_small passengers and pins."""
         cs, m = self.cs, self.m
         x, y = m + c * cs, m + r * cs
-        hud = self.layout == 'map'
+        cw = round(cs * (0.36 if n_small <= 2 else 0.3 if n_small == 3 else 0.44)) if n_small and taxis else 0
+        zone = pygame.Rect(x + cw, y, cs - cw, cs)
+        taxis = taxis[:zone.w * zone.w]  # at least one pixel per taxi
+        k = math.ceil(math.sqrt(len(taxis))) or 1
+        s = zone.w // k
+        oy = y + (cs - math.ceil(len(taxis) / k) * s) // 2
+        ox = zone.x + (zone.w - k * s) // 2
+        slots = [(ox + (i % k) * s, oy + (i // k) * s) for i in range(len(taxis))]
+        return pygame.Rect(x, y, cw or cs, cs), zone, taxis, slots, s, self.overlays(zone, slots, s, taxis)
+
+    def draw_cell(self, f, r, c, taxis, small, ranks):
         if not taxis:
-            self.items(f, x, y, cs, cs, small, ranks)
+            self.items(f, self.m + c * self.cs, self.m + r * self.cs, self.cs, self.cs, small, ranks)
             return
-        rx, side = x, cs
+        box, zone, taxis, slots, s, chosen = self.plan(r, c, taxis, len(small))
         if small:
-            cw = round(cs * (0.36 if len(small) <= 2 else 0.3 if len(small) == 3 else 0.44))
-            self.items(f, x, y, cw, cs, small, ranks)
-            rx, side = x + cw, cs - cw
-        taxis = taxis[:side * side]  # at least one pixel per taxi
-        n = len(taxis)
-        k = math.ceil(math.sqrt(n))
-        rows = math.ceil(n / k)
-        s = side // k
-        oy = y + (cs - rows * s) // 2
-        ox = rx + (side - k * s) // 2
+            self.items(f, *box, small, ranks)
         if any(kind == 'crash' for _, kind in taxis):
-            f.blit(crash_sprite(side), (rx, y + (cs - side) // 2))
-        slots = [(ox + (i % k) * s, oy + (i // k) * s) for i in range(n)]
-        # a tray keeps to its taxi's slot only where it would cover another taxi's riders or status icon
-        areas = [self.riders_area(sx, sy, s, t, kind, x, y) if n > 1 and t.passengers else None
-                 for (sx, sy), (t, kind) in zip(slots, taxis)]
-        icons = [self.icon_area(sx, sy, s, cause(t, kind) if kind != 'crash' else None)
-                 for (sx, sy), (t, kind) in zip(slots, taxis)]
-        for i, ((sx, sy), (t, kind)) in enumerate(zip(slots, taxis)):
-            others = [a for j in range(n) if j != i for a in (areas[j], icons[j]) if a]
-            own_slot = areas[i] is not None and areas[i].collidelist(others) >= 0
-            self.taxi_slot(f, sx, sy, s, t, kind, hud, n > 1, x, y, own_slot)
+            f.blit(crash_sprite(zone.w), (zone.x, zone.y + (zone.h - zone.w) // 2))
+        for slot, (t, kind) in zip(slots, taxis):  # every car before any overlay, so no car covers one
+            heading, L = self.pose(t, kind, len(taxis) > 1)
+            f.blit(car_sprite(s, t.color, heading, kind, L), slot)
+        for what in 'badge', 'icon', 'pill':  # badges first, since other overlays may reach over another taxi's car
+            for overlays in chosen:
+                if what in overlays:
+                    f.blit(overlays[what][1], overlays[what][0])
+        for (t, kind), overlays in zip(taxis, chosen):
+            riders = sorted(t.passengers, key=lambda p: p.id)
+            if 'riders' in overlays and kind in DEAD:
+                area, (h, shown) = overlays['riders']
+                f.blit(stuck_sprite(h, tuple((p.id, p.color) for p in riders[:shown])), area)
+            elif 'riders' in overlays:
+                area, (d, per_row, shown) = overlays['riders']
+                for i, p in enumerate(riders[:shown]):
+                    f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
+                           (area.x + i % per_row * d, area.y + i // per_row * d))
+            if 'gauge' in overlays:
+                area, fill = overlays['gauge']
+                f.blit(fuel_bar_sprite(area.w, area.h, t.fuel_type.value, fill), area)
 
     # ---------------------------------------------------------------- panel rows
     def draw_panel(self, f, state, kinds):

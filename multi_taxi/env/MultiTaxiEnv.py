@@ -125,7 +125,9 @@ class MultiTaxiEnv(ParallelEnv):
     the roof, a fuel bar and the steps they have left. riders float above their taxi, and riders stuck in a dead taxi
     sit in a tray behind a padlock. waiting passengers wave with their ID and destinations are pins in the passenger's
     color. dead taxis are greyed with the cause of death marked. taxis cleared by `clear_dead_taxis` are drawn as faint
-    ghosts only while they hold riders. the optional side panel lists every taxi and passenger in detail.
+    ghosts only while they hold riders. cells shared by many taxis and passengers leave out details that do not fit,
+    steps first, then fuel bars, then status icons, and riders last. the optional side panel lists every taxi and
+    passenger in detail.
     the "ansi" render mode returns the environment as ANSI text. highlighted positions indicate taxi positions, colored
     "P" values indicate passenger locations and matching colored "D" values indicate the passengers' respective
     destinations. note that values may overlap, e.g. two passengers at the same location. Since it is not possible to

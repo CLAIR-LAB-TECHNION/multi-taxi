@@ -10,8 +10,11 @@ import pytest
 from gymnasium.error import DependencyNotInstalled
 from pettingzoo.test import render_test
 
-from multi_taxi import multi_taxi_v0, maps
-from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, Renderer, margin, pill_sprite, stuck_sprite, text_sprite
+from multi_taxi import multi_taxi_v0, maps, FuelType
+from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, PAD, PANEL, RANKS, TAXI_RGB, Renderer, car_core,
+                                           car_sprite, desat, margin, pill_sprite, shade, stuck_sprite, text_sprite,
+                                           tray_width)
+from multi_taxi.world.entities import COLORS, Passenger, Taxi
 from multi_taxi.utils.ansitoimg import TaxiMapRendering
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
                                  FixedTaxiStartLocationsWrapper)
@@ -458,35 +461,6 @@ def test_fixed_locations_redraw_without_waiting(monkeypatch):
     assert len(flips) == 4 and flips[-1] - flips[0] < 1 / env.metadata['render_fps'] / 2
 
 
-@pytest.mark.parametrize('clear_dead_taxis', [False, True])  # crashed taxis, ghosts
-@pytest.mark.parametrize('riders', [2, 4])
-def test_stuck_trays_stay_in_their_slot(riders, clear_dead_taxis):
-    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2 * riders, domain_map=maps.SMALL_MAP,
-                                     clear_dead_taxis=clear_dead_taxis, render_mode='rgb_array')
-    env.reset(seed=0)
-    state = env.state()
-    for taxi in state.taxis:
-        taxi.location, taxi.collided = (2, 2), True
-    for passenger in state.passengers:
-        passenger.location = passenger.destination = (0, 0)  # arrived, so not drawn until picked up
-    for taxi in state.taxis:  # one rider each, so cleared taxis stay on the map as ghosts
-        state.passengers[taxi.id * riders].location = (2, 2)
-        taxi.pick_up(state.passengers[taxi.id * riders])
-    env.unwrapped.set_state(state)
-    one_each = env.render()
-
-    x = margin(64) + 2 * 64  # the two taxis' slots split the cell into halves
-    for taxi in state.taxis:
-        trial = state.copy()
-        for passenger in trial.passengers[taxi.id * riders + 1:(taxi.id + 1) * riders]:
-            passenger.location = (2, 2)
-            trial.taxis[taxi.id].pick_up(passenger)
-        env.unwrapped.set_state(trial)
-        cell = np.s_[x:x + 64, x:x + 64]
-        columns = x + np.nonzero((env.render()[cell] != one_each[cell]).any(-1).any(0))[0]
-        assert x + 32 * taxi.id <= columns.min() and columns.max() < x + 32 * (taxi.id + 1)
-
-
 @pytest.mark.parametrize('cell_size', [16, 24])
 def test_panel_headers_fit_their_columns(cell_size):
     env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=['+---+', '| : |', '+---+'],
@@ -601,58 +575,6 @@ def test_lone_stuck_tray_keeps_its_size_in_a_shared_cell():
     assert (cell == lock[:3]).all(-1).sum() == (tray == lock).all(-1).sum()
 
 
-@pytest.mark.parametrize(['cell_size', 'riders', 'pin'], [(64, 4, True), (16, 1, False)])
-def test_tiny_rider_chips_keep_their_colour(cell_size, riders, pin):
-    frames = []
-    for swap in False, True:  # the two crashed taxis swap all their riders
-        env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2 * riders, domain_map=maps.SMALL_MAP,
-                                         render_mode='rgb_array', render_cell_size=cell_size)
-        env.reset(seed=0)
-        state = env.state()
-        for taxi in state.taxis:
-            taxi.location, taxi.collided = (2, 2), True
-        for i, passenger in enumerate(state.passengers):
-            passenger.location = (2, 2)
-            passenger.destination = (2, 2) if pin and i == 0 else (0, 0)  # a pin in the cell leaves tiny chips
-            state.taxis[i // riders ^ swap].pick_up(passenger)
-        env.unwrapped.set_state(state)
-        frames.append(env.render())
-    assert not np.array_equal(*frames)
-
-
-@pytest.mark.parametrize(['cell_size', 'num_taxis', 'live_riders', 'stuck', 'waiting', 'fuel'], [
-    (32, 2, 4, 1, True, True), (64, 2, 7, 1, True, True), (20, 2, 3, 1, True, True),  # beside a stuck tray
-    (26, 5, 3, 2, False, False),  # beside two trays moved into their own slots
-    (32, 2, 6, 0, False, False),  # beside another live taxi
-])
-def test_every_live_rider_shows_in_a_shared_cell(cell_size, num_taxis, live_riders, stuck, waiting, fuel):
-    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=live_riders + 1 + stuck + waiting,
-                                     domain_map=maps.SMALL_MAP, max_fuel=[10 if fuel else None] + [1] * stuck +
-                                     [None] * (num_taxis - 1 - stuck), render_mode='rgb_array',
-                                     render_cell_size=cell_size)
-    env.reset(seed=0)
-    base = env.state()
-    for taxi in base.taxis:
-        taxi.location = (2, 2)
-    for passenger in base.passengers:  # passengers nobody picks up wait in the cell
-        passenger.location, passenger.destination = (2, 2), (0, 0)
-    for taxi in base.taxis[1:1 + stuck]:  # out of fuel, SMALL_MAP has no stations
-        taxi.fuel = 0
-        taxi.pick_up(base.passengers[live_riders + taxi.id])
-    for passenger in base.passengers[:live_riders - 1]:
-        base.taxis[0].pick_up(passenger)
-    x = margin(cell_size) + 2 * cell_size
-    cells = []
-    for last in live_riders - 1, live_riders:  # two different passengers as the last live rider
-        state = base.copy()
-        other = state.passengers[2 * live_riders - 1 - last]
-        other.location = other.destination  # arrived, so not drawn
-        state.taxis[0].pick_up(state.passengers[last])
-        env.unwrapped.set_state(state)
-        cells.append(env.render()[x:x + cell_size, x:x + cell_size])
-    assert not np.array_equal(*cells)
-
-
 @pytest.mark.parametrize('cell_size', [{'render_cell_size': 8}, {'observation_cell_size': 15}])
 def test_cell_size_at_least_16(cell_size):
     with pytest.raises(AssertionError):
@@ -686,69 +608,136 @@ def test_crowd_stays_in_its_cell(num_taxis, num_passengers):
     assert not changed.any()
 
 
-@pytest.mark.parametrize(['cell_size', 'riders', 'other_riders'], [(48, 2, 0), (64, 1, 1)])
-def test_stuck_tray_avoids_another_taxis_status_icon(cell_size, riders, other_riders):
-    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=riders + other_riders, domain_map=maps.SMALL_MAP,
-                                     max_fuel=10, render_mode='rgb_array', render_cell_size=cell_size)
-    env.reset(seed=0)
-    state = env.state()
-    for taxi in state.taxis:  # out of fuel, so each draws a status icon
-        taxi.location, taxi.fuel = (2, 2), 0
-    for passenger in state.passengers:
-        passenger.location = passenger.destination = (0, 0)  # arrived, so not drawn until picked up
-    for i, passenger in enumerate(state.passengers):
-        if i >= riders:
-            passenger.location = (2, 2)
-            state.taxis[1].pick_up(passenger)
-    env.unwrapped.set_state(state)
-    before = env.render()
-    for passenger in state.passengers[:riders]:
-        passenger.location = (2, 2)
-        state.taxis[0].pick_up(passenger)
-
-    x = margin(cell_size) + 2 * cell_size  # the two taxis' slots split the cell into halves
-    cell = np.s_[x:x + cell_size, x:x + cell_size]
-    columns = np.nonzero((env.render()[cell] != before[cell]).any(-1).any(0))[0]
-    assert columns.max() < cell_size // 2
+KINDS = {  # how a taxi of each kind is made, and the kind the renderer draws it as
+    'on': ({}, 'on'), 'off': ({'engine_on': False}, 'off'), 'fuel': ({'fuel': 0}, 'dead'),
+    'steps': ({'n_steps': 30, 'max_steps': 30}, 'dead'), 'crash': ({'collided': True}, 'crash'),
+    'ghost': ({'collided': True}, 'ghost'),
+}
 
 
-def test_long_steps_pill_stays_in_its_cell():
-    env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_MAP, max_steps=10_000_000, render_mode='rgb_array',
-                                     render_cell_size=35)
-    env.reset(seed=0)
-    state = env.state()
-    state.taxis[0].location = (2, 2)
-    state.passengers[0].location = state.passengers[0].destination = (0, 0)  # arrived, so not drawn
-    env.unwrapped.set_state(state)
-    frame = env.render()  # 10000000 steps left, a pill wider than the cell
-    state.taxis[0].n_steps = 1
-    changed = (env.render() != frame).any(-1)
-
-    x = margin(35) + 2 * 35
-    changed[x:x + 35, x:x + 35] = False
-    assert not changed.any()
+def bare_renderer(cell_size, layout='map'):
+    renderer = Renderer.__new__(Renderer)  # a cell's layout and drawing need no background
+    renderer.cs, renderer.m, renderer.layout, renderer.show_heading = cell_size, margin(cell_size), layout, True
+    return renderer
 
 
-@pytest.mark.parametrize('riders', [1, 2, 4])
-@pytest.mark.parametrize(['num_taxis', 'rider_taxi'], [(1, 0), (2, 0), (2, 1)])  # alone, left slot, right slot
+def cell_taxi(taxi_id, name, riders, max_fuel=float('inf'), max_steps=float('inf')):
+    """A taxi of one of KINDS with its riders, and the kind it is drawn as."""
+    made, kind = KINDS[name]
+    taxi = Taxi(taxi_id, (0, 0), float('inf'), max_fuel, max_fuel, FuelType.FUEL, 0, max_steps,
+                [Passenger(10 * taxi_id + j, (0, 0), (1, 1)) for j in range(riders)])
+    for attribute, value in made.items():
+        setattr(taxi, attribute, value)
+    return taxi, kind
+
+
+def random_cell(rng):
+    """A cell size, a renderer, taxis of random kinds with riders, and waiting passengers and pins."""
+    cell_size = int(rng.integers(16, 97))
+    renderer = bare_renderer(cell_size, 'side' if rng.random() < 0.2 else 'map')
+    max_fuel, max_steps = rng.choice([float('inf'), 10]), rng.choice([float('inf'), 30, 10_000_000])
+    taxis = [cell_taxi(i + rng.choice([0, 1000]), rng.choice(list(KINDS)), int(rng.integers(0, 7)), max_fuel,
+                       max_steps) for i in range(int(rng.integers(1, 10)))]
+    small = [('p' if i % 2 else 'd', Passenger(100 + i, (0, 0), (1, 1))) for i in range(int(rng.integers(0, 6)))]
+    return cell_size, renderer, taxis, small
+
+
+def test_cell_layout_sweep():
+    rng = np.random.default_rng(0)
+    for _ in range(3000):
+        cell_size, renderer, taxis, small = random_cell(rng)
+        box, zone, taxis, slots, s, chosen = renderer.plan(0, 0, taxis, len(small))
+        assert pygame.Rect(renderer.m, renderer.m, cell_size, cell_size).contains(zone)
+        assert not small or not zone.colliderect(box)
+        placed = [(RANKS.index(what), i, overlays[what][0])
+                  for i, overlays in enumerate(chosen) for what in RANKS if what in overlays]
+        assert all(zone.contains(area) for _, _, area in placed)  # rule 1
+        assert not any(a.colliderect(b) for (_, _, a), (_, _, b) in combinations(placed, 2))  # rule 2
+        for i, ((t, kind), slot, overlays) in enumerate(zip(taxis, slots, chosen)):
+            slot = pygame.Rect(slot, (s, s))
+            assert 'badge' not in overlays or slot.contains(overlays['badge'][0])  # rule 4
+            options = renderer.options(zone, slot, t, kind, len(taxis) > 1)
+            before = lambda rank: [area for r, j, area in placed if r < rank or r == rank and j != i]  # noqa: E731
+            for rank, what in enumerate(RANKS):  # rule 5, left out only when no option keeps clear
+                if what in options and what not in overlays:
+                    assert all(area.collidelist(before(rank)) >= 0 for area, _ in options[what]())
+            if 'riders' in overlays:  # rule 5, every drawn rider shows
+                area, detail = overlays['riders']
+                if kind in DEAD:
+                    h, shown = detail
+                    assert h >= 3 and area.size == (tray_width(h, shown), h)
+                else:
+                    d, per_row, shown = detail
+                    assert d >= 1 and area.size == (per_row * d, -(-shown // per_row) * d)
+                assert 1 <= shown <= len(t.passengers)
+
+
+def draw_cell(renderer, taxis, small):
+    """The pixels of a cell drawn alone on a black surface, which must stay black outside the cell."""
+    cell_size, m = renderer.cs, renderer.m
+    surface = pygame.Surface((cell_size + 2 * m,) * 2, 0, 24)
+    surface.fill(ASPHALT, (m, m, cell_size, cell_size))
+    renderer.draw_cell(surface, 0, 0, taxis, small, ({}, {}))
+    pixels = pygame.surfarray.array3d(surface)
+    outside = pixels.copy()
+    outside[m:m + cell_size, m:m + cell_size] = 0
+    assert not outside.any()
+    return pixels
+
+
+def test_cell_drawing_sweep():
+    rng = np.random.default_rng(1)
+    for _ in range(300):
+        cell_size, renderer, taxis, small = random_cell(rng)
+        _, _, taxis, slots, s, chosen = renderer.plan(0, 0, taxis, len(small))
+        base = draw_cell(renderer, taxis, small)
+
+        def changes(entity, attribute, value):  # the cell changes when one drawn element does
+            old = getattr(entity, attribute)
+            setattr(entity, attribute, value)
+            assert not np.array_equal(draw_cell(renderer, taxis, small), base)
+            setattr(entity, attribute, old)
+
+        for _, p in small:  # waiting passengers and pins
+            changes(p, 'color', COLORS[(COLORS.index(p.color) + 1) % len(COLORS)])
+        areas = [area for overlays in chosen for what in RANKS if what in overlays for area in overlays[what][:1]]
+        for i, ((t, kind), slot, overlays) in enumerate(zip(taxis, slots, chosen)):
+            if car_core(pygame.Rect(slot, (s, s))).collidelist(areas) < 0:  # rule 6, an uncovered car shows its colour
+                changes(t, 'color', 'red' if t.color != 'red' else 'blue')
+            if 'riders' in overlays:
+                for p in sorted(t.passengers, key=lambda p: p.id)[:overlays['riders'][1][-1]]:
+                    changes(p, 'color', COLORS[(COLORS.index(p.color) + 1) % len(COLORS)])
+            if 'badge' in overlays:
+                changes(t, 'id', t.id + 7)
+            if 'gauge' in overlays and t.fuel:
+                changes(t, 'fuel', 1)
+            if 'pill' in overlays:
+                changes(t, 'n_steps', t.n_steps - 1)
+            if 'icon' in overlays and kind == 'off':  # the engine-off icon goes when the taxi is drawn as driving
+                taxis[i] = t, 'on'
+                assert not np.array_equal(draw_cell(renderer, taxis, small), base)
+                taxis[i] = t, kind
+            if 'icon' in overlays and kind == 'dead' and renderer.layout == 'side' and t.max_steps != float('inf'):
+                changes(t, 'n_steps', 0 if t.n_steps else t.max_steps)  # the cause of death, alone in the side layout
+
+
+@pytest.mark.parametrize('size', [3, 4, 5, 6, 12, 23])
+@pytest.mark.parametrize('kind', ['on', 'dead'])
+def test_small_cars_show_their_body(size, kind):
+    body = TAXI_RGB['red'] if kind == 'on' else shade(desat(TAXI_RGB['red'], 0.6), 0.66)
+    car = np.frombuffer(pygame.image.tobytes(car_sprite(size, 'red', 'north', kind, 0.82), 'RGBA'), np.uint8)
+    assert (car.reshape(-1, 4) == (*body, 255)).all(-1).any()
+
+
+@pytest.mark.parametrize('riders', [[2, 0], [1, 1], [4], [0, 2]])  # another taxi's icon, and the taxi's own
 @pytest.mark.parametrize('cell_size', [48, 64])
-def test_stuck_tray_leaves_its_own_icon_visible(cell_size, num_taxis, rider_taxi, riders):
-    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=riders, domain_map=maps.SMALL_MAP,
-                                     max_fuel=10, render_mode='rgb_array', render_cell_size=cell_size)
-    env.reset(seed=0)
-    state = env.state()
-    for taxi in state.taxis:  # the rider's taxi and any after it are out of fuel, SMALL_MAP has no stations
-        taxi.location, taxi.fuel = (2, 2), 0 if taxi.id >= rider_taxi else 10
-    for passenger in state.passengers:
-        passenger.location = passenger.destination = (0, 0)  # arrived, so not drawn until picked up
-    env.unwrapped.set_state(state)
-    frame = env.render()
-    for passenger in state.passengers:
-        passenger.location = (2, 2)
-        state.taxis[rider_taxi].pick_up(passenger)
-
-    x = margin(cell_size) + 2 * cell_size
-    s = cell_size // num_taxis  # one or two slots across the cell
-    icon = Renderer.icon_area(x + rider_taxi * s, x + (cell_size - s) // 2, s, 'fuel')
-    area = np.s_[icon.top:icon.bottom, icon.left:icon.right]
-    assert np.array_equal(env.render()[area], frame[area])
+def test_stuck_riders_leave_status_icons_visible(cell_size, riders):
+    renderer = bare_renderer(cell_size)
+    taxis = [cell_taxi(i, 'fuel', 0, max_fuel=10) for i in range(len(riders))]
+    empty = draw_cell(renderer, taxis, [])
+    taxis = [cell_taxi(i, 'fuel', n, max_fuel=10) for i, n in enumerate(riders)]
+    full = draw_cell(renderer, taxis, [])
+    for overlays in renderer.plan(0, 0, taxis, 0)[-1]:
+        area = overlays['icon'][0]
+        icon = np.s_[area.left:area.right, area.top:area.bottom]  # surface pixels are indexed by x, then y
+        assert np.array_equal(full[icon], empty[icon])
