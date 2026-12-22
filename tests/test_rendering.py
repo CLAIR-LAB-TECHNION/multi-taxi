@@ -425,21 +425,24 @@ def test_human_pacing(monkeypatch):
     env = multi_taxi_v0.parallel_env(render_mode='human')
     flips, flip = record_flips()
     with flip, patch.object(pygame.event, 'pump', wraps=pygame.event.pump) as pump:
-        env.reset(seed=0)
+        start = time.perf_counter()
+        env.reset(seed=0)  # the window opens with this frame
+        env.step({'taxi_0': 0})
         time.sleep(0.3)  # a pause longer than a frame
         env.step({'taxi_0': 0})
         env.step({'taxi_0': 0})
-        start = time.perf_counter()
+        render_start = time.perf_counter()
         env.render()  # shows at once
-        render_time = time.perf_counter() - start
+        render_time = time.perf_counter() - render_start
         env.step({'taxi_0': 0})
     env.close()
 
     frame = 1 / env.metadata['render_fps']
-    _, first_step, second_step, _, third_step = flips
+    reset, after_reset, first_step, second_step, _, third_step = flips
+    assert reset - start < frame / 2 and after_reset - reset > frame * 0.9
     assert second_step - first_step > frame * 0.9 and third_step - second_step > frame * 0.9
     assert render_time < frame / 2
-    assert pump.call_count == 5
+    assert pump.call_count == 6
 
 
 def test_fixed_locations_redraw_without_waiting(monkeypatch):
