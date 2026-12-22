@@ -12,15 +12,15 @@ from pathlib import Path
 
 import numpy as np
 from gymnasium.error import DependencyNotInstalled
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 try:
     import pygame
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
 except ImportError as e:
-    raise DependencyNotInstalled('pygame is not installed, run `pip install "multi-taxi[render]"`') from e
+    raise DependencyNotInstalled(f'{e.name} is not installed, run `pip install "multi-taxi[render]"`') from e
 
 SS = 4
-FONT = str(Path(__file__).parent.parent / 'utils' / 'ansitoimg' / 'resources' / 'FiraCode-Bold.otf')
+FONT = str(Path(__file__).parent / 'FiraCode-Bold.otf')
 INF = float('inf')
 
 TAXI_RGB = {'yellow': (250, 196, 42), 'red': (232, 70, 76), 'white': (244, 243, 238), 'green': (60, 186, 84),

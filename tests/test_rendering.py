@@ -15,7 +15,6 @@ from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, PAD, 
                                            badge_sprite, car_sprite, desat, margin, own_space, pill_sprite, shade,
                                            stuck_sprite, text_sprite, tray_width)
 from multi_taxi.world.entities import COLORS, Passenger, Taxi
-from multi_taxi.utils.ansitoimg import TaxiMapRendering
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
                                  FixedTaxiStartLocationsWrapper)
 
@@ -31,7 +30,7 @@ def map_and_panel(env, frame):
 
 def test_render_modes(monkeypatch):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
-    render_test(multi_taxi_v0.env, custom_tests={'ansi_rgb_array': is_image})
+    render_test(multi_taxi_v0.env)
 
     human, frames = (multi_taxi_v0.parallel_env(render_mode=mode) for mode in ['human', 'rgb_array'])
     for step in [lambda env: env.reset(seed=0), lambda env: env.step({'taxi_0': 0})]:  # each draws the window
@@ -61,21 +60,6 @@ def test_frame_shape(domain_map, cell_size, side_panel):
     if side_panel:  # the first panel row fits in the frame
         renderer = env.unwrapped._MultiTaxiEnv__renderer
         assert renderer.taxi_xy[0][1] + renderer.rh <= frame.shape[0]
-
-
-def test_ansi_rgb_array_draws_current_state():
-    env = multi_taxi_v0.parallel_env(render_mode='ansi_rgb_array')
-    env.reset(seed=0)
-    state = env.state()
-    frame = env.render()
-
-    moved = env.state()
-    moved.taxis[0].location = (0, 0) if state.taxis[0].location != (0, 0) else (0, 1)
-    env.unwrapped.set_state(moved)
-    assert not np.array_equal(env.render(), frame)
-
-    env.unwrapped.set_state(state)
-    assert np.array_equal(env.render(), frame)
 
 
 @pytest.mark.parametrize('location', [(3, 5), (0, 0), (6, 11)])
@@ -177,16 +161,13 @@ def test_order_ranks(order, side_panel):
 
 def test_one_draw_per_observation_collection():
     env = multi_taxi_v0.parallel_env(num_taxis=4, observation_type=['image', 'mixed', 'image', 'symbolic'],
-                                     image_observation_mode=['rgb_array', 'rgb_array', 'ansi_rgb_array', None],
                                      field_of_view=[None, 1, 1, None], observation_cell_size=16,
                                      render_mode='rgb_array', render_cell_size=32)
-    with patch.object(Renderer, 'draw', autospec=True, side_effect=Renderer.draw) as draw, \
-            patch.object(TaxiMapRendering, 'draw_taxis_and_passengers', autospec=True,
-                         side_effect=TaxiMapRendering.draw_taxis_and_passengers) as ansi:
+    with patch.object(Renderer, 'draw', autospec=True, side_effect=Renderer.draw) as draw:
         obs, _ = env.reset(seed=0)
-        assert draw.call_count == ansi.call_count == 1
+        assert draw.call_count == 1
         env.step({agent: 0 for agent in env.agents})
-        assert draw.call_count == ansi.call_count == 2
+        assert draw.call_count == 2
 
     size = lambda cs: (7 * cs + 2 * margin(cs), 12 * cs + 2 * margin(cs), 3)  # noqa: E731
     assert obs['taxi_0'].shape == size(16) and obs['taxi_1']['image'].shape == (48, 48, 3)
@@ -195,15 +176,15 @@ def test_one_draw_per_observation_collection():
 
 @pytest.mark.parametrize('kwargs', [{'render_mode': 'human'}, {'render_mode': 'rgb_array'},
                                     {'observation_type': 'image'}])
-def test_missing_pygame(monkeypatch, kwargs):
+@pytest.mark.parametrize('dependency', ['pygame', 'PIL'])
+def test_missing_render_dependency(monkeypatch, dependency, kwargs):
     for name in [name for name in sys.modules if name.startswith('multi_taxi.rendering')]:
         monkeypatch.delitem(sys.modules, name)
-    monkeypatch.setitem(sys.modules, 'pygame', None)
+    monkeypatch.setitem(sys.modules, dependency, None)
 
     with pytest.raises(DependencyNotInstalled, match=r'pip install "multi-taxi\[render\]"'):
         multi_taxi_v0.parallel_env(**kwargs)
-    multi_taxi_v0.parallel_env(render_mode='ansi_rgb_array', observation_type='image',
-                               image_observation_mode='ansi_rgb_array')
+    multi_taxi_v0.parallel_env(render_mode='ansi')
 
 
 def panel_env(**kwargs):
@@ -355,12 +336,6 @@ def test_number_sprite_caches_are_bounded():
         if cell_size == 32:
             assert pill_sprite.cache_info().currsize == 0  # pills have no digits at 32 px
     assert pill_sprite.cache_info().currsize < 600 and text_sprite.cache_info().currsize < 600
-
-
-@pytest.mark.parametrize('image_observation_mode', ['rgb', ['rgb_array', 'ansi']])
-def test_unknown_image_observation_mode(image_observation_mode):
-    with pytest.raises(AssertionError):
-        multi_taxi_v0.parallel_env(num_taxis=2, observation_type='image', image_observation_mode=image_observation_mode)
 
 
 def test_panel_headers_end_before_the_next_column():
