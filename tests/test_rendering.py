@@ -640,3 +640,9 @@ def test_live_riders_beside_a_stuck_tray(cell_size, live_riders):
         env.unwrapped.set_state(state)
         cells.append(env.render()[x:x + cell_size, x:x + cell_size])
     assert not np.array_equal(*cells)
+
+
+@pytest.mark.parametrize('cell_size', [{'render_cell_size': 8}, {'observation_cell_size': 15}])
+def test_cell_size_at_least_16(cell_size):
+    with pytest.raises(AssertionError):
+        multi_taxi_v0.parallel_env(render_mode='rgb_array', observation_type='image', **cell_size)

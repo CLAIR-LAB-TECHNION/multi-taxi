@@ -294,11 +294,11 @@ class MultiTaxiEnv(ParallelEnv):
             render_mode: set this parameter to control the type of environment rendering. can be 'human', 'ansi',
                          'rgb_array' or 'ansi_rgb_array'. if not provided, no rendering is available (calling `render`
                          will emmit a warning).
-            render_cell_size: pixels per map cell in the 'human' and 'rgb_array' render modes.
+            render_cell_size: pixels per map cell in the 'human' and 'rgb_array' render modes, at least 16.
             render_side_panel: if `True`, the 'human' and 'rgb_array' render modes add a panel with details on every
                                taxi and passenger at the right of the map.
-            observation_cell_size: pixels per map cell in image observations of the 'rgb_array' mode. sizes under 64
-                                   leave out details that no longer fit, such as numbers.
+            observation_cell_size: pixels per map cell in image observations of the 'rgb_array' mode, at least 16.
+                                   sizes under 64 leave out details that no longer fit, such as numbers.
             image_observation_mode: the drawing used for the taxi's image observations. 'rgb_array' is the pygame
                                     drawing of the map, without the side panel. 'ansi_rgb_array' is the image of the
                                     ANSI text map.
@@ -414,20 +414,24 @@ class MultiTaxiEnv(ParallelEnv):
             self.__image_render_helper = None
 
         # pygame renderers for image observations and for the "human" and "rgb_array" render modes
+        render_cell_size = self.__single_value_config(render_cell_size, int, config.DEFAULT_RENDER_CELL_SIZE)
+        observation_cell_size = self.__single_value_config(observation_cell_size, int,
+                                                           config.DEFAULT_OBSERVATION_CELL_SIZE)
+        assert render_cell_size >= 16 and observation_cell_size >= 16
         self.__observation_renderer = self.__renderer = None
         if 'rgb_array' in image_modes or self.render_mode in ['human', 'rgb_array']:
             from ..rendering import Renderer
         if 'rgb_array' in image_modes:
             self.__observation_renderer = Renderer(
                 self,
-                self.__single_value_config(observation_cell_size, int, config.DEFAULT_OBSERVATION_CELL_SIZE),
+                observation_cell_size,
                 show_heading=self.__single_value_config(show_taxi_heading_in_image_obs, bool,
                                                         config.DEFAULT_SHOW_TAXI_HEADING_IN_IMAGE_OBS)
             )
         if self.render_mode in ['human', 'rgb_array']:
             self.__renderer = Renderer(
                 self,
-                self.__single_value_config(render_cell_size, int, config.DEFAULT_RENDER_CELL_SIZE),
+                render_cell_size,
                 side_panel=self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
             )
 
