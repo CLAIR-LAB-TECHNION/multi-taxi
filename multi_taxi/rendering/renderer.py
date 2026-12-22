@@ -1104,11 +1104,11 @@ class Renderer:
         Where the overlays of the taxis in a cell's taxi zone go, as one dict per taxi from 'badge', 'icon', 'riders',
         'gauge' and 'pill' to an (area, detail) pair. Every overlay stays in the zone, a badge on its own car, and the
         others never overlap or cover the digits of a badge. Riders are placed first, then status icons, gauges and
-        pills. Each takes its first option that keeps clear of what is placed and of the first choices of other taxis'
-        overlays of its rank and of the overlays after it, or else its first option that keeps clear of what is placed,
-        or is left out. Riders may move to the nearest free place, chips in their slot and trays in the zone but with
-        three quarters in their taxi's own space, so they never look like another taxi's. They cover digits or the
-        color of a car, and then show fewer riders, only when no place is left.
+        pills. Each takes its first option that keeps clear of what is placed and of the first choices of what is still
+        to be placed, or else its first option that keeps clear of what is placed, or is left out. Riders may move to
+        the nearest free place, chips in their slot and trays in the zone but with three quarters in their taxi's own
+        space, so they never look like another taxi's. They cover digits or the color of a car, and then show fewer
+        riders, only when no place is left.
         """
         cars = [pygame.Rect(slot, (s, s)) for slot in slots]
         options = [self.options(car, t, kind, len(taxis) > 1) for car, (t, kind) in zip(cars, taxis)]
@@ -1126,13 +1126,17 @@ class Renderer:
             return next((p for avoid in (placed + digits + wanted, placed + digits) for p in o[what]()
                          if p[0].collidelist(avoid) < 0), None)
 
-        firsts = [{what: first[0] for what in RANKS if what in o for first in [choose(i, what, [], [])] if first}
-                  for i, o in enumerate(options)]
+        firsts = [{} for _ in options]  # what each overlay takes when only its own taxi's others count
+        for i, first in enumerate(firsts):
+            for what in reversed(RANKS):
+                pick = choose(i, what, [], list(first.values())) if what in options[i] else None
+                if pick:
+                    first[what] = pick[0]
         chosen, taken = [{'badge': o['badge']} if 'badge' in o else {} for o in options], []
         for rank, what in enumerate(RANKS):
             later = [f[w] for f in firsts for w in RANKS[rank + 1:] if w in f]
             for i, c in enumerate(chosen):
-                others = [f[what] for j, f in enumerate(firsts) if j != i and what in f]
+                others = [f[what] for f in firsts[i + 1:] if what in f]
                 pick = choose(i, what, taken, others + later) if what in options[i] else None
                 if pick:
                     c[what] = pick
