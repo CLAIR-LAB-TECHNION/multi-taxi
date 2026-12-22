@@ -914,12 +914,12 @@ class MultiTaxiEnv(ParallelEnv):
 
     def __check_stuck_without_fuel(self, new_state, infos, rewards):
         for taxi in filter(lambda t: t.name in self.agents, new_state.taxis):
-            if self.__taxi_stuck_without_fuel(taxi):
+            if self.__taxi_stuck_without_fuel(taxi) and not infos[taxi.name]['dead']:
                 self.__add_reward(taxi.name, infos, rewards, Event.STUCK_WITHOUT_FUEL)
 
     def __check_out_of_time(self, new_state, infos, rewards):
         for taxi in filter(lambda t: t.name in self.agents, new_state.taxis):
-            if taxi.out_of_time:
+            if taxi.out_of_time and not infos[taxi.name]['dead']:
                 self.__add_reward(taxi.name, infos, rewards, Event.OUT_OF_TIME)
 
     def __check_reduce_fuel(self, taxi, infos, rewards):

@@ -1,4 +1,7 @@
+import pytest
+
 from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType
+from multi_taxi.utils.types import Event
 
 movements = {
     0: (1, 0),  # south
@@ -179,3 +182,16 @@ def test_state_equals_its_copy_after_drop_all():
     s.taxis[0].drop_all()
 
     assert s == s.copy()
+
+
+@pytest.mark.parametrize('limit, event', [('max_fuel', Event.STUCK_WITHOUT_FUEL), ('max_steps', Event.OUT_OF_TIME)])
+def test_dead_taxi_does_not_repeat_its_death_event(limit, event):
+    # taxi_1 outlives taxi_0, so the episode continues with a dead taxi
+    env = multi_taxi_v0.parallel_env(num_taxis=2, **{limit: [1, 10]})
+    env.reset()
+
+    _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
+    assert event in infos['taxi_0']['events']
+
+    _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
+    assert infos['taxi_0']['events'] == [Event.DEAD]
