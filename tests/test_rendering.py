@@ -760,16 +760,17 @@ def test_cell_drawing_sweep():
                 changes(t, 'n_steps', 0 if t.n_steps else t.max_steps)  # the cause of death, alone in the side layout
 
 
-@pytest.mark.parametrize('kinds', [('off', 'fuel'), ('fuel', 'off'), ('fuel', 'fuel')])
+@pytest.mark.parametrize('taxis', [[('off', 4), ('fuel', 2)], [('fuel', 2), ('off', 4)], [('fuel', 2), ('fuel', 2)]])
 @pytest.mark.parametrize('cell_size', [48, 64])
-def test_riders_keep_their_size_beside_other_riders(cell_size, kinds):
+def test_riders_beside_other_riders(cell_size, taxis):
     renderer = bare_renderer(cell_size)
-    for i in range(2):  # taxi i's riders are as large as when the other taxi is empty
-        sizes = []
-        for riders in ([2, 2], [2 * (i == 0), 2 * (i == 1)]):
-            taxis = [cell_taxi(j, kind, n, max_fuel=10) for j, (kind, n) in enumerate(zip(kinds, riders))]
-            sizes.append(renderer.plan(0, 0, taxis, 0)[-1][i]['riders'][1][0])
-        assert sizes[0] == sizes[1]
+    for i in range(2):  # taxi i's riders are as large as when the other taxi is empty, and live ones stay in place
+        picks = []
+        for both in (True, False):
+            cell = [cell_taxi(j, kind, n if both or j == i else 0, max_fuel=10) for j, (kind, n) in enumerate(taxis)]
+            picks.append(renderer.plan(0, 0, cell, 0)[-1][i]['riders'])
+        assert picks[0][1] == picks[1][1]
+        assert taxis[i][0] == 'fuel' or picks[0][0] == picks[1][0]
 
 
 @pytest.mark.parametrize('size', [3, 4, 5, 6, 12, 23])
