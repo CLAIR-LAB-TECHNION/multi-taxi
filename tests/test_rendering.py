@@ -676,3 +676,29 @@ def test_crowd_stays_in_its_cell(num_taxis, num_passengers):
     assert changed[x:x + 16, x:x + 16].any()
     changed[x:x + 16, x:x + 16] = False
     assert not changed.any()
+
+
+@pytest.mark.parametrize(['cell_size', 'riders', 'other_riders'], [(48, 2, 0), (64, 1, 1)])
+def test_stuck_tray_avoids_another_taxis_status_icon(cell_size, riders, other_riders):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=riders + other_riders, domain_map=maps.SMALL_MAP,
+                                     max_fuel=10, render_mode='rgb_array', render_cell_size=cell_size)
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:  # out of fuel, so each draws a status icon
+        taxi.location, taxi.fuel = (2, 2), 0
+    for passenger in state.passengers:
+        passenger.location = passenger.destination = (0, 0)  # arrived, so not drawn until picked up
+    for i, passenger in enumerate(state.passengers):
+        if i >= riders:
+            passenger.location = (2, 2)
+            state.taxis[1].pick_up(passenger)
+    env.unwrapped.set_state(state)
+    before = env.render()
+    for passenger in state.passengers[:riders]:
+        passenger.location = (2, 2)
+        state.taxis[0].pick_up(passenger)
+
+    x = margin(cell_size) + 2 * cell_size  # the two taxis' slots split the cell into halves
+    cell = np.s_[x:x + cell_size, x:x + cell_size]
+    columns = np.nonzero((env.render()[cell] != before[cell]).any(-1).any(0))[0]
+    assert columns.max() < cell_size // 2

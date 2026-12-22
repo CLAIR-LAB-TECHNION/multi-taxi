@@ -1030,9 +1030,9 @@ class Renderer:
             cx, cy = roof_center(heading, kind, L)
             f.blit(b, (round(x + cx * s - b.get_width() / 2), round(y + cy * s - b.get_height() / 2)))
         icon = cause(t, kind) if kind != 'crash' else None
-        d = round(s * 0.26)
-        if icon and d >= 3:
-            f.blit(icon_sprite(d, icon), (x + round(s * 0.06), y + round(s * 0.01)))
+        icon_area = self.icon_area(x, y, s, icon)
+        if icon_area:
+            f.blit(icon_sprite(icon_area.w, icon), icon_area)
         riders = sorted(t.passengers, key=lambda p: p.id)
         if riders and dead:  # stuck riders in a dark tray with a padlock, after the status icon
             h, area = self.tray_place(x, y, s, len(riders), icon, crowded, cell_x, cell_y, own_slot)
@@ -1092,6 +1092,12 @@ class Renderer:
         y0 = min(y + round(s * 0.005), top + size - math.ceil(n / per_row) * d)
         return d, per_row, x0, y0, n
 
+    @staticmethod
+    def icon_area(x, y, s, icon):
+        """Where a taxi's status icon is drawn, or None when it has none or it would be under 3 px."""
+        d = round(s * 0.26)
+        return pygame.Rect(x + round(s * 0.06), y + round(s * 0.01), d, d) if icon and d >= 3 else None
+
     def riders_area(self, x, y, s, t, kind, cell_x, cell_y):
         """Where a taxi in a shared cell draws its riders when they may reach past its slot."""
         n = len(t.passengers)
@@ -1141,11 +1147,13 @@ class Renderer:
         if any(kind == 'crash' for _, kind in taxis):
             f.blit(crash_sprite(side), (rx, y + (cs - side) // 2))
         slots = [(ox + (i % k) * s, oy + (i // k) * s) for i in range(n)]
-        # riders keep to their taxi's slot only where they would cover another taxi's riders
+        # riders keep to their taxi's slot only where they would cover another taxi's riders or status icon
         areas = [self.riders_area(sx, sy, s, t, kind, x, y) if n > 1 and t.passengers else None
                  for (sx, sy), (t, kind) in zip(slots, taxis)]
+        icons = [self.icon_area(sx, sy, s, cause(t, kind) if kind != 'crash' else None)
+                 for (sx, sy), (t, kind) in zip(slots, taxis)]
         for i, ((sx, sy), (t, kind)) in enumerate(zip(slots, taxis)):
-            others = [a for j, a in enumerate(areas) if j != i and a]
+            others = [a for j in range(n) if j != i for a in (areas[j], icons[j]) if a]
             own_slot = areas[i] is not None and areas[i].collidelist(others) >= 0
             self.taxi_slot(f, sx, sy, s, t, kind, hud, n > 1, x, y, own_slot)
 
