@@ -346,7 +346,9 @@ def badge_sprite(h, text, dead):
 
 
 def disc(d, fill):
-    """A filled circle of diameter d, supersampled when large and pixel-snapped when small."""
+    """A filled circle of diameter d, supersampled when large, pixel-snapped when small, a square below 3 px."""
+    if d < 3:  # an outline would leave no pixel for the fill
+        return Image.new('RGBA', (d, d), rgba(fill))
     ss = 1 if d < 12 else SS
     p = Pen(d, d, d, ss)
     if ss == 1:
@@ -1139,7 +1141,8 @@ class Renderer:
         areas = [self.riders_area(sx, sy, s, t, kind, x, y) if n > 1 and t.passengers else None
                  for (sx, sy), (t, kind) in zip(slots, taxis)]
         for i, ((sx, sy), (t, kind)) in enumerate(zip(slots, taxis)):
-            own_slot = areas[i] is not None and any(areas[i].colliderect(a) for j, a in enumerate(areas) if j != i and a)
+            others = [a for j, a in enumerate(areas) if j != i and a]
+            own_slot = areas[i] is not None and areas[i].collidelist(others) >= 0
             self.taxi_slot(f, sx, sy, s, t, kind, hud, n > 1, x, y, own_slot)
 
     # ---------------------------------------------------------------- panel rows

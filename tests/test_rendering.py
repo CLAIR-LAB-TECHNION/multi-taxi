@@ -596,3 +596,22 @@ def test_lone_stuck_tray_keeps_its_size_in_a_shared_cell():
     tray = stuck_sprite(13, tuple((p.id, p.color) for p in state.passengers))
     tray = np.frombuffer(pygame.image.tobytes(tray, 'RGBA'), np.uint8).reshape(13, -1, 4)
     assert (cell == lock[:3]).all(-1).sum() == (tray == lock).all(-1).sum()
+
+
+@pytest.mark.parametrize(['cell_size', 'riders', 'pin'], [(64, 4, True), (16, 1, False)])
+def test_tiny_rider_chips_keep_their_colour(cell_size, riders, pin):
+    frames = []
+    for swap in False, True:  # the two crashed taxis swap all their riders
+        env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2 * riders, domain_map=maps.SMALL_MAP,
+                                         render_mode='rgb_array', render_cell_size=cell_size)
+        env.reset(seed=0)
+        state = env.state()
+        for taxi in state.taxis:
+            taxi.location, taxi.collided = (2, 2), True
+        for i, passenger in enumerate(state.passengers):
+            passenger.location = (2, 2)
+            passenger.destination = (2, 2) if pin and i == 0 else (0, 0)  # a pin in the cell leaves tiny chips
+            state.taxis[i // riders ^ swap].pick_up(passenger)
+        env.unwrapped.set_state(state)
+        frames.append(env.render())
+    assert not np.array_equal(*frames)
