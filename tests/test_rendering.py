@@ -646,3 +646,30 @@ def test_live_riders_beside_a_stuck_tray(cell_size, live_riders):
 def test_cell_size_at_least_16(cell_size):
     with pytest.raises(AssertionError):
         multi_taxi_v0.parallel_env(render_mode='rgb_array', observation_type='image', **cell_size)
+
+
+@pytest.mark.parametrize(['num_taxis', 'num_passengers'], [(225, 1), (1, 300)])
+def test_crowd_stays_in_its_cell(num_taxis, num_passengers):
+    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=num_passengers, domain_map=maps.SMALL_MAP,
+                                     max_fuel=10, pickup_only=True, clear_dead_taxis=True,
+                                     distinct_taxi_initial_locations=False, distinct_passenger_initial_pickups=False,
+                                     render_mode='rgb_array', render_cell_size=16)
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:
+        taxi.location, taxi.collided = (2, 2), True  # cleared, so not drawn
+    for passenger in state.passengers:
+        passenger.location = passenger.destination  # arrived, so not drawn
+    env.unwrapped.set_state(state)
+    empty = env.render()
+    for taxi in state.taxis:
+        taxi.collided = False
+    for passenger in state.passengers:
+        passenger.location = (2, 2)
+        state.taxis[0].pick_up(passenger)
+    changed = (env.render() != empty).any(-1)
+
+    x = margin(16) + 2 * 16
+    assert changed[x:x + 16, x:x + 16].any()
+    changed[x:x + 16, x:x + 16] = False
+    assert not changed.any()

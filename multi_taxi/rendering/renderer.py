@@ -1038,8 +1038,8 @@ class Renderer:
             h, area = self.tray_place(x, y, s, len(riders), icon, crowded, cell_x, cell_y, own_slot)
             f.blit(stuck_sprite(h, tuple((p.id, p.color) for p in riders)), area, (0, 0, area.w, area.h))
         elif riders:
-            d, per_row, x0, y0 = self.chips_place(x, y, s, len(riders), cell_x, cell_y, own_slot)
-            for i, p in enumerate(riders):
+            d, per_row, x0, y0, n = self.chips_place(x, y, s, len(riders), cell_x, cell_y, own_slot)
+            for i, p in enumerate(riders[:n]):
                 f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
                        (round(x0 + i % per_row * d), y0 + i // per_row * d))
         if kind == 'ghost' or not hud:
@@ -1052,8 +1052,8 @@ class Renderer:
             pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
             if crowded and pill.get_width() > s / 2:
                 pill = None
-        if t.max_fuel != INF:
-            bh = max(2, round(s * 0.09))
+        bh = max(2, round(s * 0.09))
+        if t.max_fuel != INF and bh <= s:  # no gauge in a slot shorter than the gauge
             bw = round(s * (0.56 if t.max_steps != INF and (pill or not crowded) else 0.84))
             if crowded and pill:  # the bar ends before the pill
                 bw = min(bw, round(s * 0.91) - pill.get_width() - 1)
@@ -1079,17 +1079,18 @@ class Renderer:
 
     def chips_place(self, x, y, s, n, cell_x, cell_y, own_slot):
         """
-        The size of n rider chips, how many fill a row and where the rows start. The rows run across the cell, or with
-        own_slot across the taxi's slot.
+        The size of rider chips, how many fill a row, where the rows start and how many of the n riders fit. The rows
+        run across the cell, or with own_slot across the taxi's slot.
         """
         left, top, size = (x, y, s) if own_slot else (cell_x, cell_y, self.cs)
         d = max(4, round(min(s * 0.21, s * 0.62 / n)))
         while d > 1 and n > (size // d) ** 2:  # smaller only when the rows would not fit
             d -= 1
+        n = min(n, (size // d) ** 2)
         per_row = min(n, size // d)
         x0 = max(left, min(x + (s - per_row * d) / 2, left + size - per_row * d))
         y0 = min(y + round(s * 0.005), top + size - math.ceil(n / per_row) * d)
-        return d, per_row, x0, y0
+        return d, per_row, x0, y0, n
 
     def riders_area(self, x, y, s, t, kind, cell_x, cell_y):
         """Where a taxi in a shared cell draws its riders when they may reach past its slot."""
@@ -1097,7 +1098,7 @@ class Renderer:
         if kind in ('dead', 'crash', 'ghost'):
             icon = cause(t, kind) if kind != 'crash' else None
             return self.tray_place(x, y, s, n, icon, True, cell_x, cell_y, False)[1]
-        d, per_row, x0, y0 = self.chips_place(x, y, s, n, cell_x, cell_y, False)
+        d, per_row, x0, y0, n = self.chips_place(x, y, s, n, cell_x, cell_y, False)
         return pygame.Rect(round(x0), y0, per_row * d, math.ceil(n / per_row) * d)
 
     def items(self, f, x, y, w, h, small, ranks):
