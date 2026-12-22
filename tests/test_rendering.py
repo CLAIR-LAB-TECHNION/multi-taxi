@@ -650,11 +650,14 @@ def has_place(w, h, area, own, avoid):
 
 
 def digit_pixels(badge):
-    """Which pixels of an ID badge are digits, inside its 1 px rim."""
+    """Which pixels of an ID badge are digits, inside its rounded rim."""
     pixels = pygame.surfarray.array3d(badge)
     dead = tuple(pixels[1, badge.get_height() // 2]) == (60, 62, 70)
     digits = (pixels == ((255, 255, 255) if dead else OUTLINE)).all(-1)
     digits[[0, -1]] = digits[:, [0, -1]] = False
+    corner = slice(0, badge.get_height() // 4)  # the rim bends inwards there
+    for flipped in (digits, digits[::-1], digits[:, ::-1], digits[::-1, ::-1]):
+        flipped[corner, corner] = False
     return digits
 
 
@@ -679,30 +682,50 @@ def test_cell_layout_sweep():
         assert not any(area.collidelist(digits) >= 0 for rank, _, area in placed if RANKS[rank] != 'riders')
         cars = [pygame.Rect(slot, (s, s)) for slot in slots]
         bodies = digits + [renderer.car_core(car, t, kind, crowded) for car, (t, kind) in zip(cars, taxis)]
+        options = [renderer.options(car, t, kind, crowded) for car, (t, kind) in zip(cars, taxis)]
+        least = {what: [] for what in RANKS[1:]}  # the least room that each overlay needs, if it has any
+        for o in options:
+            for what in RANKS[1:]:
+                areas = [area for area, _ in o[what]() if area.collidelist(digits) < 0] if what in o else []
+                least[what] += areas[:1] if what == 'pill' else areas[-1:]
         for i, ((t, kind), slot, car, overlays) in enumerate(zip(taxis, slots, cars, chosen)):
             own = own_space(zone, slots, s, slot)
+            assert ('badge' in overlays) == (s >= 20) or s >= 20 and t.id >= 1000  # 4 digits can be too wide
             assert 'badge' not in overlays or car.contains(overlays['badge'][0])
-            options = renderer.options(car, t, kind, crowded)
-            before = lambda rank: [area for r, j, area in placed if (r, j) < (rank, i)]  # noqa: E731
-            for rank, what in enumerate(RANKS[1:], 1):  # left out only when no option keeps clear
-                if what in options and what not in overlays:
-                    assert all(area.collidelist(before(rank) + digits) >= 0 for area, _ in options[what]())
 
-            riders = len(t.passengers)
-            area, detail = overlays.get('riders', (None, (0,)))
-            shown = detail[-1]
+            def before(rank):  # what was placed when it was this overlay's turn
+                return [area for r, j, area in placed if (r, j) < (rank, i)]
+
+            def shapes(n):  # n riders at their smallest, a 3 px tray or rows of 1 px chips
+                return [(tray_width(3, n), 3)] if kind in DEAD else [(k, -(-n // k)) for k in range(1, min(n, s) + 1)]
+
+            def free(sizes, avoid):
+                return any(has_place(w, h, *((zone, own) if kind in DEAD else (car, car)), avoid) for w, h in sizes)
+
+            for rank, what in enumerate(RANKS[1:], 1):  # left out only when no option keeps clear
+                if what in options[i] and what not in overlays:
+                    assert all(area.collidelist(before(rank) + digits) >= 0 for area, _ in options[i][what]())
+
+            if 'riders' not in overlays:
+                assert not t.passengers or not free(shapes(1), before(0))
+                continue
+            area, detail = overlays['riders']
+            size, shown = detail[0], detail[-1]
             if kind in DEAD:
-                smallest, where = (lambda n: (tray_width(3, n), 3)), (zone, own)
-                if shown:
-                    part = area.clip(own)
-                    assert 4 * part.w * part.h >= 3 * area.w * area.h  # a tray sits at its own taxi
+                part = area.clip(own)
+                assert area.size == (tray_width(size, shown), size) and size >= 3
+                assert 4 * part.w * part.h >= 3 * area.w * area.h  # a tray sits at its own taxi
             else:
-                smallest, where = (lambda n: (min(n, s), -(-n // s))), (car, car)
-                assert not shown or car.contains(area)
-            if shown < riders:  # fewer riders only when one more has no place
-                assert not has_place(*smallest(shown + 1), *where, before(0))
-            if shown and area.collidelist(bodies) >= 0:  # they cover an ID or a car's color only without another place
-                assert not has_place(*smallest(shown), *where, before(0) + bodies)
+                assert area.size == (detail[1] * size, -(-shown // detail[1]) * size) and car.contains(area)
+            assert 1 <= shown <= len(t.passengers)
+            if shown < len(t.passengers):  # fewer riders only when one more has no place
+                assert not free(shapes(shown + 1), before(0))
+            if area.collidelist(bodies) >= 0:  # over an ID or a car's color only without another place
+                assert not free(shapes(shown), before(0) + bodies)
+            avoided = before(0) + bodies
+            for what in RANKS[1:]:  # the same for the least room of an icon, then of a gauge, then of a pill
+                avoided += least[what]
+                assert area.collidelist(least[what]) < 0 or not free(shapes(shown), avoided)
 
 
 def draw_cell(renderer, taxis, small):
@@ -773,7 +796,7 @@ def test_riders_beside_other_riders(cell_size, taxis):
         assert taxis[i][0] == 'fuel' or picks[0][0] == picks[1][0]
 
 
-@pytest.mark.parametrize('size', [3, 4, 5, 6, 12, 23])
+@pytest.mark.parametrize('size', [1, 2, 3, 4, 5, 6, 12, 23])
 @pytest.mark.parametrize('kind', ['on', 'dead'])
 def test_small_cars_show_their_body(size, kind):
     body = TAXI_RGB['red'] if kind == 'on' else shade(desat(TAXI_RGB['red'], 0.6), 0.66)
