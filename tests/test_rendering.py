@@ -11,7 +11,7 @@ from gymnasium.error import DependencyNotInstalled
 from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps
-from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, Renderer, margin, pill_sprite, text_sprite
+from multi_taxi.rendering.renderer import GRASS, PAD, PANEL, Renderer, margin, pill_sprite, stuck_sprite, text_sprite
 from multi_taxi.utils.ansitoimg import TaxiMapRendering
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
                                  FixedTaxiStartLocationsWrapper)
@@ -577,3 +577,22 @@ def test_steps_pill_shows_each_taxis_steps_left():
         pill = pill_sprite(round(64 * 0.19), left, (255, 255, 255))
         digits = np.frombuffer(pygame.image.tobytes(pill, 'RGBA'), np.uint8).reshape(pill.get_height(), -1, 4)
         assert white_shape(frame[x:x + 64, x + 32 * i:x + 32 * (i + 1)]) == white_shape(digits)
+
+
+def test_lone_stuck_tray_keeps_its_size_in_a_shared_cell():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=maps.SMALL_MAP, render_mode='rgb_array')
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:
+        taxi.location, taxi.collided = (2, 2), True
+    for passenger in state.passengers:  # both ride taxi 0, so its tray covers nobody's riders
+        passenger.location, passenger.destination = (2, 2), (0, 0)
+        state.taxis[0].pick_up(passenger)
+    env.unwrapped.set_state(state)
+    x = margin(64) + 2 * 64
+    cell = env.render()[x:x + 64, x:x + 64]
+
+    lock = (255, 210, 80, 255)  # the padlock's yellow, counted in the full shared-cell tray of 13 px
+    tray = stuck_sprite(13, tuple((p.id, p.color) for p in state.passengers))
+    tray = np.frombuffer(pygame.image.tobytes(tray, 'RGBA'), np.uint8).reshape(13, -1, 4)
+    assert (cell == lock[:3]).all(-1).sum() == (tray == lock).all(-1).sum()

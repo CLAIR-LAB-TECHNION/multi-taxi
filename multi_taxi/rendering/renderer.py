@@ -1015,7 +1015,7 @@ class Renderer:
             d.text((ex + ipx + 0.3 * lh, ey + lh / 2), label, font=font(fpx), fill=PANEL_TEXT, anchor='lm')
 
     # ---------------------------------------------------------------- cell contents
-    def taxi_slot(self, f, x, y, s, t, kind, hud, crowded, cell_x, cell_y):
+    def taxi_slot(self, f, x, y, s, t, kind, hud, crowded, cell_x, cell_y, own_slot):
         L = 0.72 if hud and not crowded else 0.82
         heading = t.heading if self.show_heading else 'north'
         f.blit(car_sprite(s, t.color, heading, kind, L), (x, y))
@@ -1032,25 +1032,11 @@ class Renderer:
         if icon and d >= 3:
             f.blit(icon_sprite(d, icon), (x + round(s * 0.06), y + round(s * 0.01)))
         riders = sorted(t.passengers, key=lambda p: p.id)
-        cs = self.cs
         if riders and dead:  # stuck riders in a dark tray with a padlock, after the status icon
-            # in a shared cell the tray starts at a legible height and shrinks until it fits its taxi's slot.
-            # a tray too long for the slot even at 3 px is cut at the slot's edges
-            h = max(round(s * 0.22), min(13, round(cs * 0.2)) if crowded else 3)
-            while h > 3 and tray_width(h, len(riders)) > s:
-                h -= 1
-            tray = stuck_sprite(h, tuple((p.id, p.color) for p in riders))
-            x0 = x + (round(s * 0.36) if icon else round(s * 0.06))
-            x0, y0 = max(x, min(x0, x + s - tray.get_width())), y + round(s * 0.01)
-            f.blit(tray, (x0, y0), (0, 0, x + s - x0, y + s - y0))
-        elif riders:  # rider chips in rows across the cell, smaller only when the rows would not fit
-            n = len(riders)
-            d = max(4, round(min(s * 0.21, s * 0.62 / n)))
-            while d > 1 and n > (cs // d) ** 2:
-                d -= 1
-            per_row = min(n, cs // d)
-            x0 = max(cell_x, min(x + (s - per_row * d) / 2, cell_x + cs - per_row * d))
-            y0 = min(y + round(s * 0.005), cell_y + cs - math.ceil(n / per_row) * d)
+            h, area = self.tray_place(x, y, s, len(riders), icon, crowded, cell_x, cell_y, own_slot)
+            f.blit(stuck_sprite(h, tuple((p.id, p.color) for p in riders)), area, (0, 0, area.w, area.h))
+        elif riders:
+            d, per_row, x0, y0 = self.chips_place(x, y, s, len(riders), cell_x, cell_y)
             for i, p in enumerate(riders):
                 f.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]),
                        (round(x0 + i % per_row * d), y0 + i // per_row * d))
@@ -1073,6 +1059,41 @@ class Renderer:
             f.blit(fuel_bar_sprite(bw, bh, t.fuel_type.value, fill), (x + round(s * 0.06), y + round(s * 0.95) - bh))
         if pill:
             f.blit(pill, (x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - pill.get_height()))
+
+    def tray_place(self, x, y, s, n, icon, crowded, cell_x, cell_y, own_slot):
+        """
+        The height of a stuck tray of n riders and the area it shows in. In a shared cell the tray starts at a legible
+        height and may reach past its slot inside the cell, or with own_slot stays in its taxi's slot. It shrinks until
+        it fits and is cut at the edges when 3 px is not enough.
+        """
+        cs = self.cs
+        left, top, right, bottom = (x, y, x + s, y + s) if own_slot else (cell_x, cell_y, cell_x + cs, cell_y + cs)
+        h = max(round(s * 0.22), min(13, round(cs * 0.2)) if crowded else 3)
+        while h > 3 and tray_width(h, n) > right - left:
+            h -= 1
+        x0 = max(left, min(x + (round(s * 0.36) if icon else round(s * 0.06)), right - tray_width(h, n)))
+        y0 = max(top, min(y + round(s * 0.01), bottom - h))
+        return h, pygame.Rect(x0, y0, min(tray_width(h, n), right - x0), min(h, bottom - y0))
+
+    def chips_place(self, x, y, s, n, cell_x, cell_y):
+        """The size of n rider chips, how many fill a row across the cell and where the rows start."""
+        cs = self.cs
+        d = max(4, round(min(s * 0.21, s * 0.62 / n)))
+        while d > 1 and n > (cs // d) ** 2:  # smaller only when the rows would not fit
+            d -= 1
+        per_row = min(n, cs // d)
+        x0 = max(cell_x, min(x + (s - per_row * d) / 2, cell_x + cs - per_row * d))
+        y0 = min(y + round(s * 0.005), cell_y + cs - math.ceil(n / per_row) * d)
+        return d, per_row, x0, y0
+
+    def riders_area(self, x, y, s, t, kind, cell_x, cell_y):
+        """Where a taxi in a shared cell draws its riders when its tray may reach past its slot."""
+        n = len(t.passengers)
+        if kind in ('dead', 'crash', 'ghost'):
+            icon = cause(t, kind) if kind != 'crash' else None
+            return self.tray_place(x, y, s, n, icon, True, cell_x, cell_y, False)[1]
+        d, per_row, x0, y0 = self.chips_place(x, y, s, n, cell_x, cell_y)
+        return pygame.Rect(round(x0), y0, per_row * d, math.ceil(n / per_row) * d)
 
     def items(self, f, x, y, w, h, small, ranks):
         """Waiting passengers and destination pins packed into a w x h box."""
@@ -1113,8 +1134,13 @@ class Renderer:
         ox = rx + (side - k * s) // 2
         if any(kind == 'crash' for _, kind in taxis):
             f.blit(crash_sprite(side), (rx, y + (cs - side) // 2))
-        for i, (t, kind) in enumerate(taxis):
-            self.taxi_slot(f, ox + (i % k) * s, oy + (i // k) * s, s, t, kind, hud, n > 1, x, y)
+        slots = [(ox + (i % k) * s, oy + (i // k) * s) for i in range(n)]
+        # a tray keeps to its own slot only where it would cover another taxi's riders
+        areas = [self.riders_area(sx, sy, s, t, kind, x, y) if n > 1 and t.passengers else None
+                 for (sx, sy), (t, kind) in zip(slots, taxis)]
+        for i, ((sx, sy), (t, kind)) in enumerate(zip(slots, taxis)):
+            own_slot = areas[i] is not None and any(areas[i].colliderect(a) for j, a in enumerate(areas) if j != i and a)
+            self.taxi_slot(f, sx, sy, s, t, kind, hud, n > 1, x, y, own_slot)
 
     # ---------------------------------------------------------------- panel rows
     def draw_panel(self, f, state, kinds):
