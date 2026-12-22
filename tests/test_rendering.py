@@ -12,8 +12,8 @@ from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps, FuelType
 from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, PAD, PANEL, RANKS, TAXI_RGB, Renderer, car_core,
-                                           car_sprite, desat, margin, pill_sprite, shade, stuck_sprite, text_sprite,
-                                           tray_width)
+                                           car_sprite, desat, margin, own_space, pill_sprite, shade, stuck_sprite,
+                                           text_sprite, tray_width)
 from multi_taxi.world.entities import COLORS, Passenger, Taxi
 from multi_taxi.utils.ansitoimg import TaxiMapRendering
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
@@ -654,22 +654,32 @@ def test_cell_layout_sweep():
         assert all(zone.contains(area) for _, _, area in placed)  # rule 1
         assert not any(a.colliderect(b) for (_, _, a), (_, _, b) in combinations(placed, 2))  # rule 2
         for i, ((t, kind), slot, overlays) in enumerate(zip(taxis, slots, chosen)):
-            slot = pygame.Rect(slot, (s, s))
+            own, slot = own_space(zone, slots, s, slot), pygame.Rect(slot, (s, s))
             assert 'badge' not in overlays or slot.contains(overlays['badge'][0])  # rule 4
-            options = renderer.options(zone, slot, t, kind, len(taxis) > 1)
+            options = renderer.options(zone, own, slot, t, kind, len(taxis) > 1)
             before = lambda rank: [area for r, j, area in placed if r < rank or r == rank and j != i]  # noqa: E731
             for rank, what in enumerate(RANKS):  # rule 5, left out only when no option keeps clear
                 if what in options and what not in overlays:
-                    assert all(area.collidelist(before(rank)) >= 0 for area, _ in options[what]())
+                    shown = [1] if what == 'riders' else []
+                    assert all(area.collidelist(before(rank)) >= 0 for area, _ in options[what](*shown))
             if 'riders' in overlays:  # rule 5, every drawn rider shows
                 area, detail = overlays['riders']
                 if kind in DEAD:
                     h, shown = detail
                     assert h >= 3 and area.size == (tray_width(h, shown), h)
+                    part = area.clip(own)
+                    assert 4 * part.w * part.h >= 3 * area.w * area.h  # the tray sits at its own taxi
                 else:
                     d, per_row, shown = detail
                     assert d >= 1 and area.size == (per_row * d, -(-shown // per_row) * d)
                 assert 1 <= shown <= len(t.passengers)
+                others = before(0)
+                if shown < min(len(t.passengers), s * s):  # fewer riders only when one more does not fit
+                    assert all(a.collidelist(others) >= 0 for a, _ in options['riders'](shown + 1))
+                digits = [o['badge'][0].inflate(-4, -4) for o in chosen if 'badge' in o]
+                if area.collidelist(digits) >= 0:  # riders hide an ID only when they fit nowhere else
+                    cores = [car_core(pygame.Rect(corner, (s, s))) for corner in slots]
+                    assert all(a.collidelist(others + digits + cores) >= 0 for a, _ in options['riders'](shown))
 
 
 def draw_cell(renderer, taxis, small):
