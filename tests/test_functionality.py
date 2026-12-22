@@ -2,7 +2,7 @@ from copy import copy, deepcopy
 
 import pytest
 
-from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType
+from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType, Event
 from multi_taxi.world.entities import Taxi
 
 movements = {
@@ -214,3 +214,16 @@ def test_heading_is_display_only():
     assert copy(turned).heading == deepcopy(turned).heading == Action.WEST.value
     assert Taxi.from_lists([0], [(1, 1)], [4], [5], [10], [FuelType.FUEL], [0], [100], [None], [False], [False],
                            [True], [Action.EAST.value])[0].heading == Action.EAST.value
+
+
+@pytest.mark.parametrize('limit, event', [('max_fuel', Event.STUCK_WITHOUT_FUEL), ('max_steps', Event.OUT_OF_TIME)])
+def test_dead_taxi_does_not_repeat_its_death_event(limit, event):
+    # taxi_1 outlives taxi_0, so the episode continues with a dead taxi
+    env = multi_taxi_v0.parallel_env(num_taxis=2, **{limit: [1, 10]})
+    env.reset()
+
+    _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
+    assert event in infos['taxi_0']['events']
+
+    _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
+    assert infos['taxi_0']['events'] == [Event.DEAD]
