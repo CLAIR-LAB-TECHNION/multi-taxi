@@ -615,3 +615,28 @@ def test_tiny_rider_chips_keep_their_colour(cell_size, riders, pin):
         env.unwrapped.set_state(state)
         frames.append(env.render())
     assert not np.array_equal(*frames)
+
+
+@pytest.mark.parametrize(['cell_size', 'live_riders'], [(32, 4), (64, 7)])
+def test_live_riders_beside_a_stuck_tray(cell_size, live_riders):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=live_riders + 3, domain_map=maps.SMALL_MAP,
+                                     max_fuel=10, render_mode='rgb_array', render_cell_size=cell_size)
+    env.reset(seed=0)
+    base = env.state()
+    live, dead = base.taxis
+    live.location, dead.location, dead.fuel = (2, 2), (2, 2), 0  # out of fuel, SMALL_MAP has no stations
+    for passenger in base.passengers:
+        passenger.location, passenger.destination = (2, 2), (0, 0)
+    for passenger in base.passengers[:live_riders - 1]:
+        live.pick_up(passenger)
+    dead.pick_up(base.passengers[-2])  # the last passenger waits in the cell
+    x = margin(cell_size) + 2 * cell_size
+    cells = []
+    for last in live_riders - 1, live_riders:  # two different passengers as the last live rider
+        state = base.copy()
+        other = state.passengers[2 * live_riders - 1 - last]
+        other.location = other.destination  # arrived, so not drawn
+        state.taxis[0].pick_up(state.passengers[last])
+        env.unwrapped.set_state(state)
+        cells.append(env.render()[x:x + cell_size, x:x + cell_size])
+    assert not np.array_equal(*cells)
