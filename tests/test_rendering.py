@@ -11,8 +11,8 @@ from gymnasium.error import DependencyNotInstalled
 from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps, FuelType
-from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, OUTLINE, PAD, PANEL, RANKS, TAXI_RGB,
-                                           Renderer, car_sprite, desat, margin, own_space, pill_sprite, shade,
+from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, PAD, PANEL, RANKS, TAXI_RGB, Renderer,
+                                           badge_sprite, car_sprite, desat, margin, own_space, pill_sprite, shade,
                                            stuck_sprite, text_sprite, tray_width)
 from multi_taxi.world.entities import COLORS, Passenger, Taxi
 from multi_taxi.utils.ansitoimg import TaxiMapRendering
@@ -649,16 +649,9 @@ def has_place(w, h, area, own, avoid):
     return any(p.collidelist(avoid) < 0 and 4 * p.clip(own).w * p.clip(own).h >= 3 * w * h for p in places)
 
 
-def digit_pixels(badge):
-    """Which pixels of an ID badge are digits, inside its rounded rim."""
-    pixels = pygame.surfarray.array3d(badge)
-    dead = tuple(pixels[1, badge.get_height() // 2]) == (60, 62, 70)
-    digits = (pixels == ((255, 255, 255) if dead else OUTLINE)).all(-1)
-    digits[[0, -1]] = digits[:, [0, -1]] = False
-    corner = slice(0, badge.get_height() // 4)  # the rim bends inwards there
-    for flipped in (digits, digits[::-1], digits[:, ::-1], digits[::-1, ::-1]):
-        flipped[corner, corner] = False
-    return digits
+def digit_pixels(badge, taxi_id):
+    """Which pixels of a taxi's ID badge are digits, the only white ones on the badge of a dead taxi."""
+    return (pygame.surfarray.array3d(badge_sprite(badge.get_height(), str(taxi_id), True)) == 255).all(-1)
 
 
 def test_cell_layout_sweep():
@@ -674,9 +667,9 @@ def test_cell_layout_sweep():
         assert all(zone.contains(area) for _, _, area in placed)  # overlays stay in the zone
         assert not any(a.colliderect(b) for (_, _, a), (_, _, b) in combinations(placed, 2))  # and never overlap
         digits = []
-        for o in chosen:
+        for (t, _), o in zip(taxis, chosen):
             if 'badge' in o:
-                xs, ys = np.nonzero(digit_pixels(o['badge'][1]))
+                xs, ys = np.nonzero(digit_pixels(o['badge'][1], t.id))
                 digits.append(pygame.Rect(o['badge'][0].x + xs.min(), o['badge'][0].y + ys.min(), np.ptp(xs) + 1,
                                           np.ptp(ys) + 1))
         assert not any(area.collidelist(digits) >= 0 for rank, _, area in placed if RANKS[rank] != 'riders')
@@ -769,7 +762,7 @@ def test_cell_drawing_sweep():
                     assert (pixels == TAXI_RGB[p.color]).all(-1).any()
             if 'badge' in overlays and overlays['badge'][0].collidelist(riders) < 0:  # every pixel of the ID shows
                 area, badge = overlays['badge']
-                pixels, digits = base[area.left:area.right, area.top:area.bottom], digit_pixels(badge)
+                pixels, digits = base[area.left:area.right, area.top:area.bottom], digit_pixels(badge, t.id)
                 assert (pixels[digits] == pygame.surfarray.array3d(badge)[digits]).all()
             if 'gauge' in overlays and t.fuel:
                 changes(t, 'fuel', 1)
@@ -794,6 +787,14 @@ def test_riders_beside_other_riders(cell_size, taxis):
             picks.append(renderer.plan(0, 0, cell, 0)[-1][i]['riders'])
         assert picks[0][1] == picks[1][1]
         assert taxis[i][0] == 'fuel' or picks[0][0] == picks[1][0]
+
+
+def test_riders_leave_room_for_less_important_overlays():
+    taxis = [cell_taxi(i, kind, n, max_fuel=10, max_steps=9)
+             for i, (kind, n) in enumerate([('fuel', 5), ('off', 0), ('on', 0)])]
+    overlays = bare_renderer(36).plan(0, 0, taxis, 0)[-1][0]  # there is one place for the riders that keeps the pill
+    assert overlays['riders'][1][-1] == 5
+    assert {'icon', 'gauge', 'pill'} <= overlays.keys()
 
 
 @pytest.mark.parametrize('size', [1, 2, 3, 4, 5, 6, 12, 23])
