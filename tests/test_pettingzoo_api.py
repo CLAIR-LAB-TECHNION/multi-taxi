@@ -1,3 +1,6 @@
+import gc
+import weakref
+
 import pytest
 from pettingzoo.test import api_test, parallel_api_test
 
@@ -23,6 +26,15 @@ def test_parallel_api(env_name, env_cfg):
 def test_fixed_locations_parallel_api():
     env = FixedTaxiStartLocationsWrapper(multi_taxi_v0.parallel_env(), 1, 2)
     parallel_api_test(env, num_cycles=1)
+
+
+@pytest.mark.parametrize('space', ['observation_space', 'action_space'])
+def test_env_is_freed_after_getting_a_space(space):
+    env = multi_taxi_v0.parallel_env()
+    getattr(env, space)('taxi_0')
+    env = weakref.ref(env.unwrapped)
+    gc.collect()
+    assert env() is None
 
 
 def __multi_seed_api_test(env_init, name, cfg, pz_test):

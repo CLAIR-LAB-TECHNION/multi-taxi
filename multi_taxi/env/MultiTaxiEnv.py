@@ -2,7 +2,6 @@ import sys
 import warnings
 from collections import OrderedDict
 from enum import Enum
-from functools import lru_cache
 from typing import Union, Dict, List
 
 import numpy as np
@@ -407,6 +406,8 @@ class MultiTaxiEnv(ParallelEnv):
         self.__action_index_to_name = self.__get_action_space_disambiguation()
         self.__action_name_to_index = {taxi: {name: idx for idx, name in self.__action_index_to_name[taxi].items()}
                                        for taxi in self.__action_index_to_name}  # flip index-name to name-index pairs
+        self.__action_spaces = {taxi: spaces.Discrete(len(names))
+                                for taxi, names in self.__action_index_to_name.items()}
 
         # state and env objects
         self.__state = None
@@ -496,14 +497,11 @@ class MultiTaxiEnv(ParallelEnv):
     def state(self):
         return self.__state.copy()
 
-    @lru_cache(maxsize=None)
     def observation_space(self, agent):
         return self.__observation_spaces[agent]
 
-    @lru_cache(maxsize=None)
     def action_space(self, agent):
-        n = len(self.__action_index_to_name[agent])
-        return spaces.Discrete(n)
+        return self.__action_spaces[agent]
 
     ######################
     # End Pettingzoo API #
