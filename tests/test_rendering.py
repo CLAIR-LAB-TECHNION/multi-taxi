@@ -8,9 +8,11 @@ import numpy as np
 import pygame
 import pytest
 from gymnasium.error import DependencyNotInstalled
+from gymnasium.utils.env_checker import data_equivalence
 from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps, FuelType
+from multi_taxi.env.MultiTaxiEnv import MultiTaxiEnv
 from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, PAD, PANEL, RANKS, TAXI_RGB, Renderer,
                                            badge_sprite, car_sprite, desat, margin, own_space, pill_sprite, shade,
                                            stuck_sprite, text_sprite, tray_width)
@@ -41,6 +43,14 @@ def test_render_modes(monkeypatch):
     assert pygame.display.get_caption()[0] == 'Multi-Taxi'
     human.close()
     assert not pygame.display.get_init()
+
+
+def test_unsupported_render_mode(monkeypatch):
+    monkeypatch.setitem(MultiTaxiEnv.metadata, 'render_modes', ['unknown'])
+    env = multi_taxi_v0.parallel_env(render_mode='unknown')
+    env.reset(seed=0)
+    with pytest.raises(NotImplementedError):
+        env.render()
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
@@ -159,19 +169,34 @@ def test_order_ranks(order, side_panel):
     assert all(not np.array_equal(x, y) for x, y in zip(*frames) if x.size)
 
 
-def test_one_draw_per_observation_collection():
+@pytest.mark.parametrize(['cell_size', 'draws'], [(16, [1, 2, 3]), ([16, 48, 16, 64], [2, 4, 5])])
+def test_one_draw_per_cell_size(cell_size, draws):
     env = multi_taxi_v0.parallel_env(num_taxis=4, observation_type=['image', 'mixed', 'image', 'symbolic'],
-                                     field_of_view=[None, 1, 1, None], observation_cell_size=16,
-                                     render_mode='rgb_array', render_cell_size=32)
+                                     field_of_view=[None, 1, 1, None], observation_cell_size=cell_size,
+                                     max_steps=[9, 1, 9, 9], clear_dead_taxis=True, render_mode='rgb_array',
+                                     render_cell_size=32)
     with patch.object(Renderer, 'draw', autospec=True, side_effect=Renderer.draw) as draw:
         obs, _ = env.reset(seed=0)
-        assert draw.call_count == 1
-        env.step({agent: 0 for agent in env.agents})
-        assert draw.call_count == 2
+        assert draw.call_count == draws[0]
+        for total in draws[1:]:  # taxi_1 is removed after the first step
+            env.step({agent: 0 for agent in env.agents})
+            assert draw.call_count == total
 
     size = lambda cs: (7 * cs + 2 * margin(cs), 12 * cs + 2 * margin(cs), 3)  # noqa: E731
-    assert obs['taxi_0'].shape == size(16) and obs['taxi_1']['image'].shape == (48, 48, 3)
+    fov_size = 48 if cell_size == 16 else 144
+    assert obs['taxi_0'].shape == size(16) and obs['taxi_1']['image'].shape == (fov_size, fov_size, 3)
     assert env.render().shape == size(32)
+
+
+def test_cell_size_per_taxi():
+    cell_sizes = [16, 48, None, 16]
+    kwargs = dict(num_taxis=4, observation_type=['image', 'mixed', 'image', 'image'], field_of_view=[None, 1, 2, 4])
+    env = multi_taxi_v0.parallel_env(observation_cell_size=cell_sizes, **kwargs)
+    obs, _ = env.reset(seed=0)
+    for agent, cell_size in zip(env.agents, cell_sizes):
+        expected, _ = multi_taxi_v0.parallel_env(observation_cell_size=cell_size, **kwargs).reset(seed=0)
+        assert data_equivalence(obs[agent], expected[agent], exact=True)
+        assert env.observation_space(agent).contains(obs[agent])
 
 
 @pytest.mark.parametrize('kwargs', [{'render_mode': 'human'}, {'render_mode': 'rgb_array'},
@@ -550,10 +575,11 @@ def test_lone_stuck_tray_keeps_its_size_in_a_shared_cell():
     assert (cell == lock[:3]).all(-1).sum() == (tray == lock).all(-1).sum()
 
 
-@pytest.mark.parametrize('cell_size', [{'render_cell_size': 8}, {'observation_cell_size': 15}])
+@pytest.mark.parametrize('cell_size', [{'render_cell_size': 8}, {'observation_cell_size': 15},
+                                       {'observation_cell_size': [16, 15]}])
 def test_cell_size_at_least_16(cell_size):
     with pytest.raises(AssertionError):
-        multi_taxi_v0.parallel_env(render_mode='rgb_array', observation_type='image', **cell_size)
+        multi_taxi_v0.parallel_env(num_taxis=2, render_mode='rgb_array', observation_type='image', **cell_size)
 
 
 @pytest.mark.parametrize(['num_taxis', 'num_passengers'], [(225, 1), (1, 300)])
