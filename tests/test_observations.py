@@ -30,6 +30,7 @@ TRUE_SPACES = {
     'single_taxi_small_fuel_map': {'taxi_0': [4, 4, 4, 4, 4, 4, 2, 2]},
     'single_taxi_simple_small_map_no_obs': {'taxi_0': [5, 5, 5, 5, 5, 5, 2, 2]},
     'two_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2] for i in range(2)},
+    'two_taxi_pickup_only': {f'taxi_{i}': [7, 12, 7, 12, 2] for i in range(2)},
     'three_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2, 2] for i in range(3)},
     'four_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2, 2, 2] for i in range(4)},
     'five_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2, 2, 2, 2] for i in range(5)},
@@ -121,3 +122,17 @@ def test_remaining_steps_observation():
         assert obs['taxi_1'][meanings['taxi_1'].index('taxi_0_remaining_steps')] == remaining
         assert all(env.observation_space(agent).contains(obs[agent]) for agent in env.possible_agents)
         obs, *_ = env.step({agent: 0 for agent in env.agents})
+
+
+def test_pickup_only_picked_up_observation():
+    env = multi_taxi_v0.parallel_env(**test_env_cfgs['two_taxi_pickup_only'])
+    obs, _ = env.reset()
+    picked_up = env.unwrapped.get_observation_meanings('taxi_0').index('passenger_0_picked_up')
+    assert [obs[agent][picked_up] for agent in env.possible_agents] == [0, 0]
+
+    # both taxis see that taxi_1 picked up the passenger
+    s = env.state()
+    s.taxis[1].location = s.passengers[0].location
+    env.unwrapped.set_state(s)
+    obs, *_ = env.step({'taxi_0': 0, 'taxi_1': env.unwrapped.get_action_map('taxi_1')['pickup']})
+    assert [obs[agent][picked_up] for agent in env.possible_agents] == [1, 1]

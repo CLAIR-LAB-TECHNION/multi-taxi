@@ -67,6 +67,7 @@ TRUE_POSSIBLE_ACTIONS = {
     'single_taxi_small_fuel_map': {'taxi_0': STANDARD_GENERIC},
     'single_taxi_simple_small_map_no_obs': {'taxi_0': STANDARD_GENERIC},
     'two_taxi_simple': {f'taxi_{i}': STANDARD_GENERIC for i in range(2)},
+    'two_taxi_pickup_only': {f'taxi_{i}': PICKUP_ONLY_GENERIC for i in range(2)},
     'three_taxi_simple': {f'taxi_{i}': STANDARD_GENERIC for i in range(3)},
     'four_taxi_simple': {f'taxi_{i}': STANDARD_GENERIC for i in range(4)},
     'five_taxi_simple': {f'taxi_{i}': STANDARD_GENERIC for i in range(5)},

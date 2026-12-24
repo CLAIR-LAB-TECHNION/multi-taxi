@@ -57,6 +57,10 @@
     "two_taxi_simple": {
         "num_taxis": 2
     },
+    "two_taxi_pickup_only": {
+        "num_taxis": 2,
+        "pickup_only": true
+    },
     "three_taxi_simple": {
         "num_taxis": 3
     },
