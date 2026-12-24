@@ -23,9 +23,9 @@ class Taxi:
         self.max_steps = max_steps
 
         if passengers is None:
-            self.passengers = set()
+            self.passengers = []
         else:
-            self.passengers = set(passengers)  # assert set type for fast membership check
+            self.passengers = list(passengers)
 
         self.can_collide = can_collide
         self.collided = collided
@@ -45,7 +45,7 @@ class Taxi:
         assert not self.is_full, 'cannot pick up any passengers when the taxi is full'
         assert passenger.location == self.location, 'cannot pick up a passenger that is not at the taxi\'s location'
 
-        self.passengers.add(passenger)
+        self.passengers.append(passenger)
         passenger.picked_up(self.id)
 
     def drop_off(self, passenger):
@@ -55,7 +55,7 @@ class Taxi:
     def drop_all(self):
         for p in self.passengers:
             p.dropped_off()
-        self.passengers = set()
+        self.passengers = []
 
     def move(self, direction: Action, simulation=False):
         row, col = self.location
@@ -195,7 +195,7 @@ class Taxi:
                 self.fuel_type == other.fuel_type and
                 self.n_steps == other.n_steps and
                 self.max_steps == other.max_steps and
-                self.passengers == other.passengers and
+                sorted(self.passengers, key=lambda p: p.id) == sorted(other.passengers, key=lambda p: p.id) and
                 self.can_collide == other.can_collide and
                 self.collided == other.collided and
                 self.engine_on == other.engine_on)
