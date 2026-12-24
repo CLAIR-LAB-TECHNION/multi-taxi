@@ -29,6 +29,7 @@ TRUE_SPACES = {
     },
     'single_taxi_small_fuel_map': {'taxi_0': [4, 4, 4, 4, 4, 4, 2, 2]},
     'single_taxi_simple_small_map_no_obs': {'taxi_0': [5, 5, 5, 5, 5, 5, 2, 2]},
+    'two_taxi_two_passenger_pickup_only': {f'taxi_{i}': [7, 12, 7, 12, 2, 7, 12, 2] for i in range(2)},
     'two_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2] for i in range(2)},
     'three_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2, 2] for i in range(3)},
     'four_taxi_simple': {f'taxi_{i}': [7, 12, 7, 12, 7, 12, 2, 2, 2, 2, 2] for i in range(4)},

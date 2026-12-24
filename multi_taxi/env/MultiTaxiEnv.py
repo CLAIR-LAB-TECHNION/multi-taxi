@@ -1421,8 +1421,11 @@ class MultiTaxiEnv(ParallelEnv):
             if not self.pickup_only:
                 obs.extend(list(passenger.destination) + [passenger.arrived])
 
-            # in-taxi indicator bit
-            obs.extend([passenger.carrying_taxi == j for j in range(self.num_taxis)])
+                # in-taxi indicator bit per taxi
+                obs.extend([passenger.carrying_taxi == j for j in range(self.num_taxis)])
+            else:
+                # picked up indicator bit
+                obs.append(passenger.in_taxi)
 
             # passenger pickup and dropoff ordering
             if self.pickup_order:

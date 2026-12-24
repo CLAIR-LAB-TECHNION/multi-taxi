@@ -54,6 +54,12 @@
         "domain_map": "SMALL_NO_OBS_MAP"
     },
 
+    "two_taxi_two_passenger_pickup_only": {
+        "num_taxis": 2,
+        "num_passengers": 2,
+        "pickup_only": true
+    },
+
     "two_taxi_simple": {
         "num_taxis": 2
     },
