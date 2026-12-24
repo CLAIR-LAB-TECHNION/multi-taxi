@@ -3,7 +3,7 @@ from aidm.search.best_first_search import breadth_first_search
 import aidm.search.utils as utils
 from itertools import product
 
-from multi_taxi import multi_taxi_v0, Action
+from multi_taxi import multi_taxi_v0, maps, Action
 from .common import test_env_cfgs
 
 test_env_cfgs = {k: v for k, v in test_env_cfgs.items() if v.get('observation_type', 'symbolic') == 'symbolic'}
@@ -105,7 +105,8 @@ def test_failed_search():
         num_taxis=1,
         num_passengers=3,
         pickup_only=True,
-        max_fuel=2
+        max_fuel=2,
+        domain_map=maps.SMALL_NO_OBS_MAP  # without fuel stations the search space is finite
     )
     env.reset()
     _, final_node, _, explore_count, _ = breadth_first_search(MultiTaxiProblem(env, env.state()))
