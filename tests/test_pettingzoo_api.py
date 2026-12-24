@@ -42,10 +42,7 @@ def test_fixed_locations_aec_api():
     assert [p.location for p in state.passengers] == [(0, 0), (0, 1)]
     assert [p.destination for p in state.passengers] == [(4, 0), (4, 3)]
     assert [t.location for t in state.taxis] == [(2, 2)]
-
-    observation = env.last()[0]
-    np.testing.assert_equal(observation, env.unwrapped.observe_all()['taxi_0'])
-    assert env.last()[0] is observation  # not made again
+    np.testing.assert_equal(env.last()[0], env.unwrapped.observe_all()['taxi_0'])
 
 
 def test_set_state_restarts_aec_env():

@@ -6,19 +6,6 @@ from .. import wrappers as __custom_wrappers
 _KEEP_STATE = object()  # the `reset` option with which `set_state` restarts the AEC environment
 
 
-class _ObservationsOnDemand(dict):
-    """Observations that are made when the first one is read, because images are expensive to draw."""
-
-    def __init__(self, observe_all):
-        super().__init__()
-        self.observe_all = observe_all
-
-    def __missing__(self, agent):
-        observations = self.observe_all()
-        self.update(observations)
-        return observations[agent]
-
-
 class _AECMultiTaxiEnv(MultiTaxiEnv):
     """The environment inside `aec_env`, which has its own copy of what `reset` and `step` return."""
 
@@ -39,7 +26,7 @@ class _AECMultiTaxiEnv(MultiTaxiEnv):
 
     def reset(self, seed=None, options=None):
         if options is _KEEP_STATE:
-            return _ObservationsOnDemand(self.observe_all), {agent: {} for agent in self.agents}
+            return self.observe_all(), {agent: {} for agent in self.agents}
         return super().reset(seed=seed, options=options)
 
 
