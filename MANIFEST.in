@@ -1,1 +1,1 @@
-recursive-include multi_taxi/utils/ansitoimg *
+include multi_taxi/rendering/FiraCode-*

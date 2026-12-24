@@ -30,8 +30,11 @@ version = { attr = "multi_taxi.__version__" }
 dependencies = { file = ["requirements.txt"] }
 
 [project.optional-dependencies]
+render = ["pygame-ce>=2.3.0", "pillow"]
 dev = [
     "pytest",
+    "pygame-ce>=2.3.0",
+    "pillow",
     "aidm @ git+https://github.com/CLAIR-LAB-TECHNION/aidm@22d4b29767f9282122c7aa963f25c1b70ceb1187"
 ]
 

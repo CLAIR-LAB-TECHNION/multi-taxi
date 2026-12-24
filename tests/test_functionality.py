@@ -1,6 +1,9 @@
+from copy import copy, deepcopy
+
 import pytest
 
 from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType, Event
+from multi_taxi.world.entities import Taxi
 
 movements = {
     0: (1, 0),  # south
@@ -181,6 +184,36 @@ def test_state_equals_its_copy_after_drop_all():
     s.taxis[0].drop_all()
 
     assert s == s.copy()
+
+
+@pytest.mark.parametrize('engine_on, fuel, action, heading, location', [
+    (True, 5, 'south', 'south', (1, 2)),  # move
+    (True, 5, 'west', 'west', (0, 2)),  # bump into a wall
+    (False, 5, 'south', 'north', (0, 2)),  # engine off
+    (True, 0, 'south', 'north', (0, 2)),  # empty tank at a matching station
+])
+def test_heading(engine_on, fuel, action, heading, location):
+    env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_FUEL_MAP, max_fuel=10, has_engine_control=True,
+                                     can_refuel_on_empty=True)
+    env.reset()
+    s = env.state()
+    s.taxis[0].location, s.taxis[0].engine_on, s.taxis[0].fuel = (0, 2), engine_on, fuel
+    env.unwrapped.set_state(s)
+
+    env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')[action]})
+
+    assert env.state().taxis[0].heading == heading and env.state().taxis[0].location == location
+
+
+def test_heading_is_display_only():
+    taxi = Taxi(0, (1, 1), 4, 5, 10, FuelType.FUEL, 0, 100)
+    turned = copy(taxi)
+    turned.heading = Action.WEST.value
+    assert taxi.heading == Action.NORTH.value
+    assert turned == taxi and hash(turned) == hash(taxi) and str(turned) == str(taxi)
+    assert copy(turned).heading == deepcopy(turned).heading == Action.WEST.value
+    assert Taxi.from_lists([0], [(1, 1)], [4], [5], [10], [FuelType.FUEL], [0], [100], [None], [False], [False],
+                           [True], [Action.EAST.value])[0].heading == Action.EAST.value
 
 
 @pytest.mark.parametrize('limit, event', [('max_fuel', Event.STUCK_WITHOUT_FUEL), ('max_steps', Event.OUT_OF_TIME)])
