@@ -155,6 +155,22 @@ def test_non_collider():
     assert all(not taxi.collided for taxi in taxis)
 
 
+def test_taxi_is_cleared_after_the_step_it_dies_on():
+    env = multi_taxi_v0.parallel_env(num_taxis=3, can_collide=True, clear_dead_taxis=True, max_fuel=[1, 9, 9])
+    env.reset()
+    s = env.state()
+    s.taxis[0].location = (0, 0)
+    s.taxis[1].location = (2, 0)
+    s.taxis[2].location = (3, 0)
+    env.set_state(s)
+
+    env.step({'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 1})  # taxi_0 collides on its last fuel
+    assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+
+    env.step({'taxi_2': 1})  # into the cell of the cleared taxis
+    assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+
+
 def test_specific_pickup_and_dropoff_two_digit_passenger_id():
     env = multi_taxi_v0.parallel_env(num_passengers=11, specify_passenger_pickup=True,
                                      specify_passenger_dropoff=True)
