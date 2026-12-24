@@ -37,6 +37,7 @@ def test_navigation():
             next_map_col = map_col + col_move
 
             if taxi.location != loc:  # taxi moved
+                assert taxi.location == (loc.row + row_move, loc.col + col_move), f'{loc}, {action}'
 
                 if col_move != 0:  # horizontal.
                     assert (domain_map[next_map_row, next_map_col] != '|' and
@@ -86,9 +87,10 @@ def test_bad_fuel():
     s.taxis[0].fuel = 3
     env.unwrapped.set_state(s)
 
-    env.step(refuel_action)
+    _, _, _, _, info = env.step(refuel_action)
     taxi = env.state().taxis[0]
     assert taxi.fuel == 2
+    assert Event.BAD_FUEL in info['events']
 
 
 def test_swap_collision():
@@ -183,6 +185,7 @@ def test_state_equals_its_copy_after_drop_all():
     s.taxis[0].pick_up(s.passengers[0])
     s.taxis[0].drop_all()
 
+    assert not s.passengers[0].in_taxi
     assert s == s.copy()
 
 

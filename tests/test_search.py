@@ -38,7 +38,7 @@ class MultiTaxiProblem(GymnasiumProblemS):
             info.update(infos)
 
             # state is a hashable key
-            successor_state = utils.State(key=next_state, is_terminal=all(terms.values()))
+            successor_state = utils.State(key=next_state, is_terminal=self.env.unwrapped.objective_achieved(next_state))
 
             successor_node = utils.Node(state=successor_state,
                                         parent=node,
@@ -108,6 +108,6 @@ def test_failed_search():
         max_fuel=2
     )
     env.reset()
-    solution = __get_solution(env)
-    __execute_solution(env, solution)
-    assert not env.objective_achieved()
+    _, final_node, _, explore_count, _ = breadth_first_search(MultiTaxiProblem(env, env.state()))
+    assert explore_count > 1  # the search did not give up at the initial state
+    assert not final_node.state.is_terminal
