@@ -186,28 +186,24 @@ def test_state_equals_its_copy_after_drop_all():
     assert s == s.copy()
 
 
-def test_state_equals_its_copy_after_pickup():
-    env = multi_taxi_v0.parallel_env()
-    env.reset(seed=0)
-    s = env.state()
-    s.passengers[0].location = s.taxis[0].location
-    s.taxis[0].pick_up(s.passengers[0])
-
-    assert s == s.copy()
-    assert hash(s) == hash(s.copy())
-
-
-def test_drop_off_after_pickup_and_move():
+def test_state_consistency_after_pickup_and_move():
     env = multi_taxi_v0.parallel_env()
     env.reset(seed=0)
     s = env.state()
     taxi, passenger = s.taxis[0], s.passengers[0]
     passenger.location = taxi.location
     taxi.pick_up(passenger)
+
+    assert passenger in taxi
+    assert s == s.copy()
+    assert hash(s) == hash(s.copy())
+
     taxi.move(Action.SOUTH.value)
 
     assert passenger in taxi
     assert s == s.copy()
+    assert hash(s) == hash(s.copy())
+
     taxi.drop_off(passenger)
     assert passenger not in taxi
 
@@ -218,20 +214,20 @@ def test_same_state_via_different_routes():
     )
     env.reset(seed=0)
     s = env.state()
+    s.taxis[0].location = s.passengers[0].location = (2, 2)
+    env.unwrapped.set_state(s)
     action_map = env.unwrapped.get_action_map('taxi_0')
 
-    south_then_east = s.copy()
-    for a in ('south', 'east'):
-        t = env.unwrapped.state_action_transitions(south_then_east, {'taxi_0': action_map[a]})
-        south_then_east = t[0][0]
+    routes = [('pickup', 'south', 'east'), ('pickup', 'east', 'south')]
+    results = []
+    for route in routes:
+        state = env.state()
+        for a in route:
+            state = env.unwrapped.state_action_transitions(state, {'taxi_0': action_map[a]})[0][0]
+        results.append(state)
 
-    east_then_south = s.copy()
-    for a in ('east', 'south'):
-        t = env.unwrapped.state_action_transitions(east_then_south, {'taxi_0': action_map[a]})
-        east_then_south = t[0][0]
-
-    assert south_then_east == east_then_south
-    assert hash(south_then_east) == hash(east_then_south)
+    assert results[0] == results[1]
+    assert hash(results[0]) == hash(results[1])
 
 
 @pytest.mark.parametrize('engine_on, fuel, action, heading, location', [
