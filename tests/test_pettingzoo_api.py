@@ -5,7 +5,8 @@ import pytest
 from pettingzoo.test import api_test, parallel_api_test
 
 from multi_taxi import multi_taxi_v0
-from multi_taxi.wrappers import FixedTaxiStartLocationsWrapper
+from multi_taxi.wrappers import (FixedPassengerStartLocationsWrapper, FixedPassengerDestinationsWrapper,
+                                FixedTaxiStartLocationsWrapper)
 from .common import test_env_cfgs
 
 NUM_CYCLES = 1000
@@ -26,6 +27,19 @@ def test_parallel_api(env_name, env_cfg):
 def test_fixed_locations_parallel_api():
     env = FixedTaxiStartLocationsWrapper(multi_taxi_v0.parallel_env(), 1, 2)
     parallel_api_test(env, num_cycles=1)
+
+
+def test_fixed_locations_aec_api():
+    env = multi_taxi_v0.env(num_passengers=2)
+    env = FixedPassengerStartLocationsWrapper(env, 0, 0, 0, 1)
+    env = FixedPassengerDestinationsWrapper(env, 4, 0, 4, 3)
+    env = FixedTaxiStartLocationsWrapper(env, 2, 2)
+    env.reset()
+
+    state = env.state()
+    assert [p.location for p in state.passengers] == [(0, 0), (0, 1)]
+    assert [p.destination for p in state.passengers] == [(4, 0), (4, 3)]
+    assert [t.location for t in state.taxis] == [(2, 2)]
 
 
 @pytest.mark.parametrize('space', ['observation_space', 'action_space'])

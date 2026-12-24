@@ -13,16 +13,19 @@ class FixedLocationsWrapper(BaseParallelWrapper, ABC):
         ]
 
     def reset(self, seed=None, options=None):
-        _, infos = self.env.reset(seed=seed, options=options)
+        result = self.env.reset(seed=seed, options=options)
         self.set_locations()
 
         if self.unwrapped.render_mode == 'human':  # the window was drawn before the new locations
             self.render()
 
+        if result is None:  # AEC environments give observations and infos through last, not reset
+            return None
+
         # must re-observe with new locations
         obs = self.unwrapped.observe_all()
 
-        return obs, infos
+        return obs, result[1]
 
     @abstractmethod
     def set_locations(self):
