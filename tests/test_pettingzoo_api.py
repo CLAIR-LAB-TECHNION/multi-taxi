@@ -1,7 +1,9 @@
+import copy
 import gc
 import weakref
 from copy import deepcopy
 
+import numpy as np
 import pytest
 from gymnasium.utils.env_checker import data_equivalence
 from pettingzoo.test import api_test, parallel_api_test
@@ -42,6 +44,29 @@ def test_fixed_locations_aec_api():
     assert [p.location for p in state.passengers] == [(0, 0), (0, 1)]
     assert [p.destination for p in state.passengers] == [(4, 0), (4, 3)]
     assert [t.location for t in state.taxis] == [(2, 2)]
+    np.testing.assert_equal(env.last()[0], env.unwrapped.observe_all()['taxi_0'])
+
+
+def test_set_state_restarts_aec_env():
+    env = multi_taxi_v0.env(num_taxis=2, max_steps=1, clear_dead_taxis=True)
+    env.reset()
+    start, first_turn = env.state(), env.last()
+
+    env.step(0)
+    env.unwrapped.set_state(start)  # in an unfinished cycle
+    assert env.agent_selection == 'taxi_0'
+
+    for _ in env.agent_iter():
+        if env.last()[2]:
+            break  # without a step, so `agent_iter` needs a restart to run again
+        env.step(0)
+    env.unwrapped.set_state(env.state())  # both taxis are cleared
+    assert env.agents == []
+
+    env = copy.deepcopy(env)  # restarts itself, not the original
+    env.unwrapped.set_state(start)
+    assert next(iter(env.agent_iter())) == 'taxi_0'
+    np.testing.assert_equal(env.last(), first_turn)
 
 
 @pytest.mark.parametrize('space', ['observation_space', 'action_space'])
