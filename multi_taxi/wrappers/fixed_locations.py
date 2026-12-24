@@ -13,16 +13,17 @@ class FixedLocationsWrapper(BaseParallelWrapper, ABC):
         ]
 
     def reset(self, seed=None, options=None):
-        _, infos = self.env.reset(seed=seed, options=options)
+        result = self.env.reset(seed=seed, options=options)
         self.set_locations()
 
-        if self.unwrapped.render_mode == 'human':  # the window was drawn before the new locations
+        if self.unwrapped.render_mode == 'human':
             self.render()
 
-        # must re-observe with new locations
-        obs = self.unwrapped.observe_all()
+        if result is None:
+            return None
 
-        return obs, infos
+        obs = self.unwrapped.observe_all()
+        return obs, result[1]
 
     @abstractmethod
     def set_locations(self):
