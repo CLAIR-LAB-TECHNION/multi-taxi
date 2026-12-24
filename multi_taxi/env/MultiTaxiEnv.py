@@ -551,20 +551,12 @@ class MultiTaxiEnv(ParallelEnv):
 
         Args:
             state: the state from which to transition
-            actions: the joint action to perform for the transition, with an action for every taxi that is not cleared in
-                the given state. actions of cleared taxis are ignored. the actions are performed in the order of
-                `possible_agents`, regardless of the order of this dictionary.
+            actions: an action for each live taxi in the given state, performed in the order of `possible_agents`. actions
+                of cleared taxis are ignored.
 
         Returns:
-            a list of tuples (new_state, rewards, terms, truncs, infos, prob) that each represent a possible transition
-            within the environment from the given state when performing the given actions. the dictionaries hold only
-            taxis that are not cleared in the given state. if all taxis are cleared, the list is empty.
-                - new_state: the new state reached after the transition
-                - rewards: a dictionary of rewards received by each taxi during th transition
-                - terms: a dictionary indicating which agents are "done" after the performed transition.
-                - truncs: a dictionary with `False` for each taxi
-                - infos: a dictionary of extra info about the performed transition
-                - prob: the probability of the transition
+            a list of possible transitions (new_state, rewards, terms, truncs, infos, prob), with dictionaries keyed by
+            the live taxis of the given state. empty if all taxis are cleared.
         """
         # use string actions for readability
         actions = {agent: self.__action_index_to_name[agent][actions[agent]] for agent in self.__live_agents(state)}
