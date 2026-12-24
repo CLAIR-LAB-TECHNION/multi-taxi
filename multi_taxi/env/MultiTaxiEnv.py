@@ -584,12 +584,14 @@ class MultiTaxiEnv(ParallelEnv):
 
     def set_state(self, state: MultiTaxiEnvState):
         """
-        Sets the current environment state
+        Sets the current environment state and updates `agents` to match it. every taxi is live, except those that are
+        dead while `clear_dead_taxis` is `True`. this also holds for a state in which the objective is already achieved.
 
         Args:
             state: the state to set in the environment
         """
         self.__state = state
+        self.agents = self.__live_agents(state)
 
     def observe_all(self):
         """
@@ -1154,6 +1156,10 @@ class MultiTaxiEnv(ParallelEnv):
 
     def __taxi_is_dead(self, taxi):
         return taxi.collided or self.__taxi_stuck_without_fuel(taxi) or taxi.out_of_time
+
+    def __live_agents(self, state):
+        return [name for name in self.possible_agents
+                if not (self.clear_dead_taxis and self.__taxi_is_dead(state.taxi_by_name[name]))]
 
     def __dead_taxi_names(self):
         return {taxi.name for taxi in self.__state.taxis if self.__taxi_is_dead(taxi)}
