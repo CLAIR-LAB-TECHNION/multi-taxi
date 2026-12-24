@@ -30,19 +30,16 @@ def test_fixed_locations_parallel_api():
 
 
 def test_fixed_locations_aec_api():
-    p_locs = [(0, 0), (0, 1)]
-    p_dests = [(4, 0), (4, 3)]
-    t_locs = [(2, 2)]
     env = multi_taxi_v0.env(num_passengers=2)
-    env = FixedPassengerStartLocationsWrapper(env, *sum(p_locs, ()))
-    env = FixedPassengerDestinationsWrapper(env, *sum(p_dests, ()))
-    env = FixedTaxiStartLocationsWrapper(env, *sum(t_locs, ()))
-
+    env = FixedPassengerStartLocationsWrapper(env, 0, 0, 0, 1)
+    env = FixedPassengerDestinationsWrapper(env, 4, 0, 4, 3)
+    env = FixedTaxiStartLocationsWrapper(env, 2, 2)
     env.reset()
-    s = env.state()
-    assert [p.location for p in s.passengers] == p_locs
-    assert [p.destination for p in s.passengers] == p_dests
-    assert [t.location for t in s.taxis] == t_locs
+
+    state = env.state()
+    assert [p.location for p in state.passengers] == [(0, 0), (0, 1)]
+    assert [p.destination for p in state.passengers] == [(4, 0), (4, 3)]
+    assert [t.location for t in state.taxis] == [(2, 2)]
 
 
 @pytest.mark.parametrize('space', ['observation_space', 'action_space'])
