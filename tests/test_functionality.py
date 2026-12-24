@@ -263,3 +263,22 @@ def test_dead_taxi_does_not_repeat_its_death_event(limit, event):
 
     _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
     assert infos['taxi_0']['events'] == [Event.DEAD]
+
+
+@pytest.mark.parametrize('clear_dead_taxis, live_after_death', [(True, ['taxi_1']), (False, ['taxi_0', 'taxi_1'])])
+def test_set_state_updates_agents(clear_dead_taxis, live_after_death):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, max_steps=[1, 2], clear_dead_taxis=clear_dead_taxis)
+    env.reset()
+    start = env.state()
+    env.step({'taxi_0': 0, 'taxi_1': 0})
+    taxi_0_dead = env.state()
+    env.step({agent: 0 for agent in env.agents})
+    assert env.agents == []
+
+    achieved = start.copy()
+    achieved.passengers[0].location = achieved.passengers[0].destination
+
+    for state, live in (taxi_0_dead, live_after_death), (start, ['taxi_0', 'taxi_1']), (achieved, ['taxi_0', 'taxi_1']):
+        env.unwrapped.set_state(state)
+        assert env.agents == list(env.unwrapped.observe_all()) == live
+    assert env.unwrapped.env_done()
