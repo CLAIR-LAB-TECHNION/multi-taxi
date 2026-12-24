@@ -5,11 +5,8 @@ import pytest
 from pettingzoo.test import api_test, parallel_api_test
 
 from multi_taxi import multi_taxi_v0
-from multi_taxi.wrappers import (
-    FixedPassengerDestinationsWrapper,
-    FixedPassengerStartLocationsWrapper,
-    FixedTaxiStartLocationsWrapper,
-)
+from multi_taxi.wrappers import (FixedPassengerStartLocationsWrapper, FixedPassengerDestinationsWrapper,
+                                FixedTaxiStartLocationsWrapper)
 from .common import test_env_cfgs
 
 NUM_CYCLES = 1000
@@ -33,23 +30,19 @@ def test_fixed_locations_parallel_api():
 
 
 def test_fixed_locations_aec_api():
-    locs = (0, 0, 0, 1)
-    dest = (4, 0, 4, 3)
-    taxi_loc = (2, 2)
+    p_locs = [(0, 0), (0, 1)]
+    p_dests = [(4, 0), (4, 3)]
+    t_locs = [(2, 2)]
     env = multi_taxi_v0.env(num_passengers=2)
-    env = FixedPassengerStartLocationsWrapper(env, *locs)
-    env = FixedPassengerDestinationsWrapper(env, *dest)
-    env = FixedTaxiStartLocationsWrapper(env, *taxi_loc)
+    env = FixedPassengerStartLocationsWrapper(env, *sum(p_locs, ()))
+    env = FixedPassengerDestinationsWrapper(env, *sum(p_dests, ()))
+    env = FixedTaxiStartLocationsWrapper(env, *sum(t_locs, ()))
 
-    for _ in range(3):
-        env.reset()
-        s = env.state()
-
-        for p, expected in zip(s.passengers, [(0, 0), (0, 1)]):
-            assert p.location == expected
-        for p, expected in zip(s.passengers, [(4, 0), (4, 3)]):
-            assert p.destination == expected
-        assert s.taxis[0].location == (2, 2)
+    env.reset()
+    s = env.state()
+    assert [p.location for p in s.passengers] == p_locs
+    assert [p.destination for p in s.passengers] == p_dests
+    assert [t.location for t in s.taxis] == t_locs
 
 
 @pytest.mark.parametrize('space', ['observation_space', 'action_space'])

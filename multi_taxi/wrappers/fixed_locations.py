@@ -16,12 +16,14 @@ class FixedLocationsWrapper(BaseParallelWrapper, ABC):
         result = self.env.reset(seed=seed, options=options)
         self.set_locations()
 
-        if self.unwrapped.render_mode == 'human':
+        if self.unwrapped.render_mode == 'human':  # the window was drawn before the new locations
             self.render()
 
+        # AEC reset returns None
         if result is None:
             return None
 
+        # must re-observe with new locations
         obs = self.unwrapped.observe_all()
         return obs, result[1]
 
