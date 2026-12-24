@@ -1,3 +1,4 @@
+import operator
 from collections import OrderedDict
 from enum import Enum
 from typing import Union, Dict, List
@@ -474,7 +475,7 @@ class MultiTaxiEnv(ParallelEnv):
     def step(self, actions: dict):
 
         # use string actions for readability
-        actions = {agent: self.__action_index_to_name[agent][actions[agent]] for agent in self.agents}
+        actions = {agent: self.__action_index_to_name[agent][operator.index(actions[agent])] for agent in self.agents}
 
         # sample from stochastic joint actions space
         true_actions = self.stochastic_action_function(actions, rng=self._np_random)
@@ -566,7 +567,8 @@ class MultiTaxiEnv(ParallelEnv):
                 - terms: a dictionary indicating which agents are "done" after the performed transition.
         """
         # use string actions for readability
-        actions = {agent: self.__action_index_to_name[agent][actions[agent]] for agent in self.__live_agents(state)}
+        actions = {agent: self.__action_index_to_name[agent][operator.index(actions[agent])]
+                   for agent in self.__live_agents(state)}
         if not actions:
             return []
 

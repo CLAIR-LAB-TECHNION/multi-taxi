@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from gymnasium.spaces import Discrete
 
@@ -115,3 +116,12 @@ def check_action_space_validity(taxi_env_params, expected_possible_actions):
 
         assert action_meanings == expected_possible_actions_for_agent
         assert action_space == Discrete(n=len(expected_possible_actions_for_agent))
+
+
+def test_zero_dim_array_action():
+    env = multi_taxi_v0.parallel_env()
+    env.reset()
+    action = {'taxi_0': np.array(1)}
+    *_, transition_infos, _ = env.unwrapped.state_action_transitions(env.state(), action)[0]
+    *_, step_infos = env.step(action)
+    assert transition_infos['taxi_0']['desired_action'] == step_infos['taxi_0']['desired_action'] == MOVE_STRINGS[1]
