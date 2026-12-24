@@ -910,11 +910,9 @@ class MultiTaxiEnv(ParallelEnv):
         return new_state, rewards, dones, truncs, infos
 
     def __check_collisions(self, old_state, new_state, infos, rewards):
-        # iterate every pair of taxis that can collide
-        collidable_taxis = [t for t in new_state.taxis
-                            # check if taxi can collide, but also that it was not cleared on an earlier step
-                            if t.can_collide and not (self.clear_dead_taxis and
-                                                      self.__taxi_is_dead(old_state.taxi_by_name[t.name]))]
+        # iterate every pair of taxis that can collide and were not cleared on an earlier step
+        live_agents = self.__live_agents(old_state)
+        collidable_taxis = [t for t in new_state.taxis if t.can_collide and t.name in live_agents]
         for i, taxi1 in enumerate(collidable_taxis):
             for taxi2 in collidable_taxis[i + 1:]:
                 # if both collided already, no need to give collision reward again
