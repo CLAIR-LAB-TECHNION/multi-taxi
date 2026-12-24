@@ -18,7 +18,7 @@ def test_gym_api(env_name, env_cfg):
     seed = hash(env_name)
     for _ in range(NUM_SEEDS):
         seed = abs(hash(str(seed)))
-        check_env(single_taxi_v0.gym_env(**env_cfg, initial_seed=seed), skip_render_check=False)
+        check_env(single_taxi_v0.gym_env(**env_cfg, initial_seed=seed, render_mode='ansi'), skip_render_check=False)
 
 
 def test_gymnasium_check_env():
