@@ -223,8 +223,8 @@ class MultiTaxiEnv(ParallelEnv):
             allow_arrived_passengers_on_reset: if `True`, passengers may start at the same location as their destination
                                                and are considered to have arrived.
             clear_dead_taxis: if `True`, taxis that can no longer act (i.e. dead) are completely removed from the
-                              environment. otherwise, dead taxis remain in the environment, continue receiving rewards,
-                              and can be collided into.
+                              environment after the step they die on. otherwise, dead taxis remain in the
+                              environment, continue receiving rewards, and can be collided into.
             max_steps: determines the maximum number of actions a taxi can take at each reset.
             max_capacity: determines a taxi's maximum passenger capacity.
             max_fuel: determines a taxi's maximum fuel capacity
@@ -910,10 +910,9 @@ class MultiTaxiEnv(ParallelEnv):
         return new_state, rewards, dones, truncs, infos
 
     def __check_collisions(self, old_state, new_state, infos, rewards):
-        # iterate every pair of taxis that can collide
-        collidable_taxis = [t for t in new_state.taxis
-                            # check if taxi can collide, but also that it is not cleared from the environment
-                            if t.can_collide and not (self.clear_dead_taxis and self.__taxi_is_dead(t))]
+        # iterate every pair of taxis that can collide and were not cleared on an earlier step
+        live_agents = self.__live_agents(old_state)
+        collidable_taxis = [t for t in new_state.taxis if t.can_collide and t.name in live_agents]
         for i, taxi1 in enumerate(collidable_taxis):
             for taxi2 in collidable_taxis[i + 1:]:
                 # if both collided already, no need to give collision reward again
