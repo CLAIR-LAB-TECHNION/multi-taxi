@@ -23,7 +23,8 @@ class AssertOutOfBoundsParallelWrapper(BaseParallelWrapper):
             for agent, action in actions.items()
         )
 
-        return super().step(actions)
+        # the environment expects actions only from live agents
+        return super().step({agent: action for agent, action in actions.items() if action is not None})
 
     def seed(self, seed=None):
         return self.env.seed(seed)

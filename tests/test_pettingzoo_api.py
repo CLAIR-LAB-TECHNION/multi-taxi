@@ -1,7 +1,9 @@
 import gc
 import weakref
+from copy import deepcopy
 
 import pytest
+from gymnasium.utils.env_checker import data_equivalence
 from pettingzoo.test import api_test, parallel_api_test
 
 from multi_taxi import multi_taxi_v0
@@ -49,6 +51,16 @@ def test_env_is_freed_after_getting_a_space(space):
     env = weakref.ref(env.unwrapped)
     gc.collect()
     assert env() is None
+
+
+def test_none_action_only_for_cleared_taxi():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, max_steps=[1, 5], clear_dead_taxis=True)
+    env.reset(seed=0)
+    env.step({'taxi_0': 0, 'taxi_1': 0})  # taxi_0 is cleared
+    expected = deepcopy(env).step({'taxi_1': 0})
+    assert data_equivalence(env.step({'taxi_0': None, 'taxi_1': 0}), expected)
+    with pytest.raises(AssertionError):
+        env.step({'taxi_1': None})
 
 
 def __multi_seed_api_test(env_init, name, cfg, pz_test):
