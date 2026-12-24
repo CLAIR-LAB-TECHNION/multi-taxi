@@ -1,3 +1,4 @@
+import operator
 import warnings
 from collections import OrderedDict
 from enum import Enum
@@ -471,7 +472,7 @@ class MultiTaxiEnv(ParallelEnv):
     def step(self, actions: dict):
 
         # use string actions for readability
-        actions = {agent: self.__action_index_to_name[agent][action] for agent, action in actions.items()}
+        actions = self.__get_action_names(actions)
 
         # sample from stochastic joint actions space
         true_actions = self.stochastic_action_function(actions, rng=self.__np_random)
@@ -562,7 +563,7 @@ class MultiTaxiEnv(ParallelEnv):
                 - dones: a dictionary indicating which agents are "done" after the performed transition.
         """
         # use string actions for readability
-        actions = {agent: self.__action_index_to_name[agent][action] for agent, action in actions.items()}
+        actions = self.__get_action_names(actions)
 
         # results container
         transition_results = []
@@ -1345,6 +1346,12 @@ class MultiTaxiEnv(ParallelEnv):
 
         # change action lists to dictionaries with index keys for readability
         return {taxi: {i: action for i, action in enumerate(actions_dict[taxi])} for taxi in actions_dict}
+
+    def __get_action_names(self, actions):
+        # arrays are unhashable. `operator.index` accepts only 0-d integer arrays, like the action space
+        actions = {agent: operator.index(action) if isinstance(action, np.ndarray) else action
+                   for agent, action in actions.items()}
+        return {agent: self.__action_index_to_name[agent][action] for agent, action in actions.items()}
 
     def __observe_all(self):
         # draw the map once per renderer of the live agents
