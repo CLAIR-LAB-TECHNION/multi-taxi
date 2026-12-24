@@ -218,8 +218,8 @@ class MultiTaxiEnv(ParallelEnv):
             distinct_taxi_initial_locations: asserts distinct start locations for taxis on reset.
             distinct_passenger_initial_pickups: asserts distinct start locations for passengers on reset.
             distinct_passenger_dropoffs: asserts distinct passenger destinations on reset.
-            allow_collided_taxis_on_reset: if `True`, taxis may start at the same location and are considered to be
-                                           collided.
+            allow_collided_taxis_on_reset: if `True`, taxis may start at the same location. those that can collide
+                                           with each other are considered to be collided.
             allow_arrived_passengers_on_reset: if `True`, passengers may start at the same location as their destination
                                                and are considered to have arrived.
             clear_dead_taxis: if `True`, taxis that can no longer act (i.e. dead) are completely removed from the
@@ -758,8 +758,10 @@ class MultiTaxiEnv(ParallelEnv):
             start_locations = self.__fix_colliding_taxis(start_locations)
             collided_list = [False] * self.num_taxis
         else:
-            # collisions can occur on reset. check for any location overlaps
-            collided_list = [any(np.all(loc1 == loc2) and i != j for j, loc2 in enumerate(start_locations))
+            # collisions can occur on reset. check for any location overlaps between taxis that can collide
+            can_collide = list(self.can_collide.values())
+            collided_list = [any(np.all(loc1 == loc2) and i != j and can_collide[i] and can_collide[j]
+                                 for j, loc2 in enumerate(start_locations))
                              for i, loc1 in enumerate(start_locations)]
 
         taxis = Taxi.from_lists([int(agent.split('_')[-1]) for agent in self.possible_agents],  # taxi enumeration as ID

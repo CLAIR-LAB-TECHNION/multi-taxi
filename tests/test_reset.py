@@ -23,3 +23,15 @@ def test_no_passenger_starts_at_destination(num_passengers, distinct_pickups, di
             assert len({p.location for p in passengers}) == num_passengers, seed
         if distinct_dropoffs:
             assert len({p.destination for p in passengers}) == num_passengers, seed
+
+
+def test_only_collidable_taxis_start_collided():
+    # 3 taxis in 2 cells, so every reset has a shared cell
+    env = multi_taxi_v0.parallel_env(num_taxis=3, domain_map=['+---+', '| : |', '+---+'],
+                                     can_collide=[True, True, False], distinct_taxi_initial_locations=False,
+                                     allow_collided_taxis_on_reset=True)
+    for seed in range(20):
+        env.reset(seed=seed)
+        taxis = env.state().taxis
+        collision = taxis[0].location == taxis[1].location
+        assert [t.collided for t in taxis] == [collision, collision, False], seed
