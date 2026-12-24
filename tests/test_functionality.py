@@ -186,44 +186,36 @@ def test_state_equals_its_copy_after_drop_all():
     assert s == s.copy()
 
 
-def test_state_consistency_after_pickup_and_move():
+def test_state_equals_its_copy_with_a_rider():
     env = multi_taxi_v0.parallel_env()
-    env.reset(seed=0)
+    env.reset()
     s = env.state()
     taxi, passenger = s.taxis[0], s.passengers[0]
     passenger.location = taxi.location
-    taxi.pick_up(passenger)
 
-    assert passenger in taxi
-    assert s == s.copy()
-    assert hash(s) == hash(s.copy())
-
-    taxi.move(Action.SOUTH.value)
-
-    assert passenger in taxi
-    assert s == s.copy()
-    assert hash(s) == hash(s.copy())
+    for act, arg in [(taxi.pick_up, passenger), (taxi.move, Action.SOUTH.value)]:
+        act(arg)
+        assert passenger in taxi
+        assert s == s.copy()
+        assert hash(s) == hash(s.copy())
 
     taxi.drop_off(passenger)
     assert passenger not in taxi
 
 
 def test_same_state_via_different_routes():
-    env = multi_taxi_v0.parallel_env(
-        domain_map=maps.SMALL_NO_OBS_MAP, num_taxis=1, num_passengers=1, pickup_only=True
-    )
-    env.reset(seed=0)
+    env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_NO_OBS_MAP, num_taxis=1, num_passengers=2,
+                                     pickup_only=True, specify_passenger_pickup=True)
+    env.reset()
     s = env.state()
-    s.taxis[0].location = s.passengers[0].location = (2, 2)
-    env.unwrapped.set_state(s)
+    s.taxis[0].location = s.passengers[0].location = s.passengers[1].location = (2, 2)
     action_map = env.unwrapped.get_action_map('taxi_0')
 
-    routes = [('pickup', 'south', 'east'), ('pickup', 'east', 'south')]
     results = []
-    for route in routes:
-        state = env.state()
-        for a in route:
-            state = env.unwrapped.state_action_transitions(state, {'taxi_0': action_map[a]})[0][0]
+    for route in [('pickup0', 'pickup1', 'south', 'east'), ('pickup1', 'pickup0', 'east', 'south')]:
+        state = s
+        for action in route:
+            state = env.unwrapped.state_action_transitions(state, {'taxi_0': action_map[action]})[0][0]
         results.append(state)
 
     assert results[0] == results[1]
