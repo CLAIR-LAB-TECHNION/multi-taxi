@@ -80,8 +80,10 @@ class StochasticActionFunction:
             # check that the sum is 1 within numpy's rng.choice tolerance
             probs_sum = np.sum(action_probs)
             if abs(probs_sum - 1) > 1e-8:
-                raise ValueError(f'Bad probability distribution for action {action}: '
-                                 f'probabilities must sum to 1, got sum({list(probs_dict[action].values())}) = {probs_sum}')
+                raise ValueError(
+                    f'Bad probability distribution for action {action}: '
+                    f'probabilities must sum to 1, got sum({list(probs_dict[action].values())}) = {probs_sum}'
+                )
 
     def __call__(self, chosen_action, rng=np.random):
         """
