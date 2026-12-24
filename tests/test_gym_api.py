@@ -28,6 +28,7 @@ def test_gym_env_metadata():
 
     # renaming the single-taxi env must not rename the underlying multi-taxi env (shared class attribute)
     assert multi_taxi_v0.parallel_env().metadata['name'] == 'multi_taxi_env_v0'
+    assert str(multi_taxi_v0.parallel_env()) == 'multi_taxi_env_v0'
 
 
 # The env checker below was taken adapted from:

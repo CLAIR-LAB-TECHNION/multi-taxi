@@ -45,8 +45,5 @@ class OrderEnforcingParallelWrapper(BaseParallelWrapper):
         self._has_reset = True
         return super().reset(**kwargs)
 
-    def __str__(self):
-        str(self.unwrapped)
-
     def seed(self, seed=None):
         return self.env.seed(seed)
