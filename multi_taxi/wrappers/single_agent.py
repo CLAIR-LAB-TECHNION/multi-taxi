@@ -24,6 +24,14 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
     def render_mode(self):
         return self.env.unwrapped.render_mode
 
+    @property
+    def np_random(self):
+        return self.unwrapped._np_random
+
+    @property
+    def np_random_seed(self):
+        return self.unwrapped._np_random_seed
+
     def reset(self, **kwargs):
         # get pettingzoo specific reset arguments
         seed = kwargs.pop('seed', None)  # random seed (also common in gym)

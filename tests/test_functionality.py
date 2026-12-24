@@ -37,6 +37,7 @@ def test_navigation():
             next_map_col = map_col + col_move
 
             if taxi.location != loc:  # taxi moved
+                assert taxi.location == (loc.row + row_move, loc.col + col_move), f'{loc}, {action}'
 
                 if col_move != 0:  # horizontal.
                     assert (domain_map[next_map_row, next_map_col] != '|' and
@@ -86,9 +87,10 @@ def test_bad_fuel():
     s.taxis[0].fuel = 3
     env.unwrapped.set_state(s)
 
-    env.step(refuel_action)
+    _, _, _, _, info = env.step(refuel_action)
     taxi = env.state().taxis[0]
     assert taxi.fuel == 2
+    assert Event.BAD_FUEL in info['events']
 
 
 def test_swap_collision():
@@ -155,6 +157,22 @@ def test_non_collider():
     assert all(not taxi.collided for taxi in taxis)
 
 
+def test_taxi_is_cleared_after_the_step_it_dies_on():
+    env = multi_taxi_v0.parallel_env(num_taxis=3, can_collide=True, clear_dead_taxis=True, max_fuel=[1, 9, 9])
+    env.reset()
+    s = env.state()
+    s.taxis[0].location = (0, 0)
+    s.taxis[1].location = (2, 0)
+    s.taxis[2].location = (3, 0)
+    env.set_state(s)
+
+    env.step({'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 1})  # taxi_0 collides on its last fuel
+    assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+
+    env.step({'taxi_2': 1})  # into the cell of the cleared taxis
+    assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+
+
 def test_specific_pickup_and_dropoff_two_digit_passenger_id():
     env = multi_taxi_v0.parallel_env(num_passengers=11, specify_passenger_pickup=True,
                                      specify_passenger_dropoff=True)
@@ -183,6 +201,7 @@ def test_state_equals_its_copy_after_drop_all():
     s.taxis[0].pick_up(s.passengers[0])
     s.taxis[0].drop_all()
 
+    assert not s.passengers[0].in_taxi
     assert s == s.copy()
 
 
@@ -263,3 +282,52 @@ def test_dead_taxi_does_not_repeat_its_death_event(limit, event):
 
     _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
     assert infos['taxi_0']['events'] == [Event.DEAD]
+
+
+@pytest.mark.parametrize('clear_dead_taxis, live_after_death', [(True, ['taxi_1']), (False, ['taxi_0', 'taxi_1'])])
+def test_set_state_updates_agents(clear_dead_taxis, live_after_death):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, max_steps=[1, 2], clear_dead_taxis=clear_dead_taxis)
+    env.reset()
+    start = env.state()
+    env.step({'taxi_0': 0, 'taxi_1': 0})
+    taxi_0_dead = env.state()
+    env.step({agent: 0 for agent in env.agents})
+    assert env.agents == []
+
+    achieved = start.copy()
+    achieved.passengers[0].location = achieved.passengers[0].destination
+
+    for state, live in (taxi_0_dead, live_after_death), (start, ['taxi_0', 'taxi_1']), (achieved, ['taxi_0', 'taxi_1']):
+        env.unwrapped.set_state(state)
+        assert env.agents == list(env.unwrapped.observe_all()) == live
+    assert env.unwrapped.env_done()
+
+
+@pytest.mark.parametrize('episode_over', [False, True])
+def test_planning_uses_the_live_taxis_of_the_given_state(episode_over):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, max_steps=[1, 2], clear_dead_taxis=True)
+    env.reset()
+    state = env.state()
+    while episode_over and env.agents:
+        env.step({agent: 0 for agent in env.agents})
+
+    # the last state has no live taxi
+    for live in ['taxi_0', 'taxi_1'], ['taxi_1']:
+        [(state, *results, _)] = env.unwrapped.state_action_transitions(state, {'taxi_0': 0, 'taxi_1': 0})
+        assert [list(result) for result in results] == [live] * 4
+    assert env.unwrapped.state_action_transitions(state, {'taxi_0': 0, 'taxi_1': 0}) == []
+
+
+def test_action_dict_order_does_not_matter():
+    env = multi_taxi_v0.parallel_env(num_taxis=2)
+    env.reset()
+    s = env.state()
+    s.taxis[0].location = s.taxis[1].location = s.passengers[0].location
+    env.unwrapped.set_state(s)
+
+    pickup = env.unwrapped.get_action_map('taxi_0')['pickup']
+    actions = {'taxi_1': pickup, 'taxi_0': pickup}
+    planned_state = env.unwrapped.state_action_transitions(s, actions)[0][0]
+    env.step(actions)
+    for state in planned_state, env.state():
+        assert state.passengers[0].carrying_taxi == 0
