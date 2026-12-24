@@ -290,7 +290,6 @@ class MultiTaxiEnv(ParallelEnv):
             initial_seed: sets deterministic randomness in the environment.
         """
         # set random seed if specified
-        self.__np_random = None
         self.seed(initial_seed)
 
         # set render mode
@@ -466,7 +465,7 @@ class MultiTaxiEnv(ParallelEnv):
         return observations, infos
 
     def seed(self, seed=None):
-        self.__np_random, _ = seeding.np_random(seed)
+        self._np_random, self._np_random_seed = seeding.np_random(seed)
 
     def step(self, actions: dict):
 
@@ -474,7 +473,7 @@ class MultiTaxiEnv(ParallelEnv):
         actions = {agent: self.__action_index_to_name[agent][action] for agent, action in actions.items()}
 
         # sample from stochastic joint actions space
-        true_actions = self.stochastic_action_function(actions, rng=self.__np_random)
+        true_actions = self.stochastic_action_function(actions, rng=self._np_random)
 
         # step in environment with sampled action
         new_state, rewards, terms, truncs, infos = self.__step_from_state(self.__state, true_actions)
@@ -746,7 +745,7 @@ class MultiTaxiEnv(ParallelEnv):
         # sample initial taxi locations
         start_locations = self.domain_map.sample_free_locations(self.num_taxis,
                                                                 distinct=self.sample_locations_distinctly,
-                                                                rng=self.__np_random)
+                                                                rng=self._np_random)
 
         # check for collisions on initial locations if not sampled discretely and collisions are not allowed
         if not self.sample_locations_distinctly and not self.allow_collided_taxis_on_reset:
@@ -779,7 +778,7 @@ class MultiTaxiEnv(ParallelEnv):
         if len(colliding_taxis) > 1:
             colliding_taxis_start_locations = self.domain_map.sample_free_locations(len(colliding_taxis),
                                                                                     distinct=True,
-                                                                                    rng=self.__np_random)
+                                                                                    rng=self._np_random)
             for i, loc in zip(colliding_taxis, colliding_taxis_start_locations):
                 start_locations[i] = loc
 
@@ -789,7 +788,7 @@ class MultiTaxiEnv(ParallelEnv):
         # sample passenger initial locations and dropoff destinations
         start_locations = self.domain_map.sample_free_locations(self.num_passengers,
                                                                 distinct=self.distinct_passenger_initial_pickups,
-                                                                rng=self.__np_random)
+                                                                rng=self._np_random)
 
         if self.pickup_only:
             # give invalid (and unreachable) destination
@@ -797,7 +796,7 @@ class MultiTaxiEnv(ParallelEnv):
         else:
             dest_locations = self.domain_map.sample_free_locations(self.num_passengers,
                                                                    distinct=self.distinct_passenger_dropoffs,
-                                                                   rng=self.__np_random)
+                                                                   rng=self._np_random)
 
             if not self.allow_arrived_passengers_on_reset:
                 start_locations, dest_locations = self.__fix_passenger_at_destination(start_locations, dest_locations)
@@ -813,10 +812,10 @@ class MultiTaxiEnv(ParallelEnv):
         at_dest = np.all(start_locations == dest_locations, axis=1)
         while at_dest.any():
             if self.distinct_passenger_dropoffs:
-                dest_locations = self.domain_map.sample_free_locations(self.num_passengers, rng=self.__np_random)
+                dest_locations = self.domain_map.sample_free_locations(self.num_passengers, rng=self._np_random)
             else:
                 dest_locations[at_dest] = self.domain_map.sample_free_locations(at_dest.sum(), distinct=False,
-                                                                                rng=self.__np_random)
+                                                                                rng=self._np_random)
             at_dest = np.all(start_locations == dest_locations, axis=1)
 
         return start_locations, dest_locations

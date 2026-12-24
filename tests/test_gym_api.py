@@ -5,6 +5,7 @@ import gymnasium as gym
 import numpy as np
 import pytest
 from gymnasium import spaces
+from gymnasium.utils import env_checker
 
 from multi_taxi import multi_taxi_v0, single_taxi_v0
 from .common import single_agent_cfgs
@@ -18,6 +19,25 @@ def test_gym_api(env_name, env_cfg):
     for _ in range(NUM_SEEDS):
         seed = abs(hash(str(seed)))
         check_env(single_taxi_v0.gym_env(**env_cfg, initial_seed=seed), skip_render_check=False)
+
+
+def test_gymnasium_check_env():
+    # mixed observations hold both the symbolic and the image observation
+    env_cfg = single_agent_cfgs['single_taxi_multi_observation']
+    env_checker.check_env(single_taxi_v0.gym_env(**env_cfg, render_mode='rgb_array'))
+
+
+def test_gym_env_np_random():
+    env = single_taxi_v0.gym_env()
+    env.reset(seed=42)
+    rng_state = env.np_random.bit_generator.state
+    assert env.np_random_seed == 42
+
+    env.reset()  # sampling an episode advances the generator
+    assert env.np_random.bit_generator.state != rng_state
+
+    env.reset(seed=42)
+    assert env.np_random.bit_generator.state == rng_state
 
 
 def test_gym_env_metadata():
