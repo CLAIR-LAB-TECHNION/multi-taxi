@@ -191,8 +191,8 @@ class MultiTaxiEnv(ParallelEnv):
         configurations (i.e., values within a given list of configurations) may be replaced with `None` to use the
         default configuration. Configuration defaults can be found in `multi_taxi.env.config`.
         A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
-        string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and `max_fuel`
-        also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
+        string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
+        `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
