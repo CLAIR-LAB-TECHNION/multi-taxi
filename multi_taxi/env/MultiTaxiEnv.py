@@ -1,4 +1,3 @@
-import warnings
 from collections import OrderedDict
 from enum import Enum
 from typing import Union, Dict, List
@@ -191,6 +190,9 @@ class MultiTaxiEnv(ParallelEnv):
         configurations that are a single value will be used for all taxis. Any configuration, including specific taxi
         configurations (i.e., values within a given list of configurations) may be replaced with `None` to use the
         default configuration. Configuration defaults can be found in `multi_taxi.env.config`.
+        A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
+        string value of a member, and `max_steps`, `max_capacity` and `max_fuel` also accept `float('inf')`. Any other
+        value of the wrong type raises a `TypeError`, and an unknown string value raises a `ValueError`.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
@@ -719,28 +721,21 @@ class MultiTaxiEnv(ParallelEnv):
 
     @staticmethod
     def __single_value_config(value, value_type, default_value):
-        # correct value types should be returned as is
-        # correct <==> of the specified value type or equal to the default value
-        if isinstance(value, value_type) or value == default_value:
-            return value
+        if value is None:
+            return default_value
 
-        # allow value input for Enum types
+        if isinstance(value, np.generic):
+            value = value.item()
+
         if issubclass(value_type, Enum):
-            try:
-                # if possible, override default value with given input
-                default_value = value_type(value)
-                value = None  # suppress later warning
-            except ValueError:
-                # value is not a member of the enum. cannot create enum value
-                pass
+            return value_type(value)
 
-        # if given value is not None, then a bad input was given. revert to default but give warning.
-        # if None was given, use default without warning.
-        if value is not None:
-            warnings.warn(f'bad value type {type(value)} given as config in {value}. expected type {value_type}')
+        # infinity is a float, but is valid for integer configurations that are infinite by default
+        is_valid_infinity = isinstance(value, float) and value == default_value == float('inf')
+        if not isinstance(value, value_type) and not is_valid_infinity:
+            raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
 
-        # map agent names to the default value
-        return default_value
+        return value
 
     def __random_taxis(self):
         # sample initial taxi locations

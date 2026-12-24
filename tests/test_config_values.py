@@ -1,0 +1,30 @@
+import re
+
+import numpy as np
+import pytest
+
+from multi_taxi import multi_taxi_v0
+
+
+@pytest.mark.parametrize('parameter, value, expected', [
+    ('has_standby_action', np.bool_(True), [True, True]),
+    ('max_fuel', np.float64('inf'), [float('inf'), float('inf')]),
+    ('max_fuel', [None, np.int64(5)], [float('inf'), 5]),
+])
+def test_accepted_config_values(parameter, value, expected):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, **{parameter: value})
+    values = getattr(env, parameter).values()
+    assert [(type(v), v) for v in values] == [(type(v), v) for v in expected]
+
+
+@pytest.mark.parametrize('parameter, value, error', [
+    ('pickup_only', 0, TypeError),  # equal to the default
+    ('num_taxis', 1.0, TypeError),  # a float equal to the default
+    ('num_taxis', float('inf'), TypeError),  # the default is finite
+    ('max_fuel', 5.0, TypeError),  # only an infinite float is valid
+    ('pickup_order', (0,), TypeError),
+    ('fuel_type', 'X', ValueError),
+])
+def test_rejected_config_values(parameter, value, error):
+    with pytest.raises(error, match=re.escape(repr(value))):
+        multi_taxi_v0.parallel_env(**{parameter: value})
