@@ -290,6 +290,8 @@ class MultiTaxiEnv(ParallelEnv):
             initial_seed: sets deterministic randomness in the environment.
         """
         # set random seed if specified
+        self._np_random = None
+        self._np_random_seed = None
         self.seed(initial_seed)
 
         # set render mode
