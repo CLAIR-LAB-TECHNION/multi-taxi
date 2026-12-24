@@ -471,7 +471,7 @@ class MultiTaxiEnv(ParallelEnv):
     def step(self, actions: dict):
 
         # use string actions for readability
-        actions = {agent: self.__action_index_to_name[agent][action] for agent, action in actions.items()}
+        actions = {agent: self.__action_index_to_name[agent][actions[agent]] for agent in self.agents}
 
         # sample from stochastic joint actions space
         true_actions = self.stochastic_action_function(actions, rng=self.__np_random)
@@ -551,18 +551,25 @@ class MultiTaxiEnv(ParallelEnv):
 
         Args:
             state: the state from which to transition
-            actions: the joint action to perform for the transition
+            actions: the joint action to perform for the transition, with an action for every taxi that is not cleared in
+                the given state. actions of cleared taxis are ignored. the actions are performed in the order of
+                `possible_agents`, regardless of the order of this dictionary.
 
         Returns:
-            a list of tuples (new_state, rewards, dones, infos, prob) that each represent a possible transition within
-            the environment from the given state when performing the given actions.
+            a list of tuples (new_state, rewards, terms, truncs, infos, prob) that each represent a possible transition
+            within the environment from the given state when performing the given actions. the dictionaries hold only
+            taxis that are not cleared in the given state. if all taxis are cleared, the list is empty.
                 - new_state: the new state reached after the transition
                 - rewards: a dictionary of rewards received by each taxi during th transition
+                - terms: a dictionary indicating which agents are "done" after the performed transition.
+                - truncs: a dictionary with `False` for each taxi
                 - infos: a dictionary of extra info about the performed transition
-                - dones: a dictionary indicating which agents are "done" after the performed transition.
+                - prob: the probability of the transition
         """
         # use string actions for readability
-        actions = {agent: self.__action_index_to_name[agent][action] for agent, action in actions.items()}
+        actions = {agent: self.__action_index_to_name[agent][actions[agent]] for agent in self.__live_agents(state)}
+        if not actions:
+            return []
 
         # results container
         transition_results = []
@@ -833,8 +840,8 @@ class MultiTaxiEnv(ParallelEnv):
 
     def __step_from_state(self, state, joint_action):
         new_state = state.copy()
-        rewards = {taxi_name: 0 for taxi_name in self.agents}
-        infos = {taxi_name: {'events': []} for taxi_name in self.agents}
+        rewards = {taxi_name: 0 for taxi_name in joint_action}
+        infos = {taxi_name: {'events': []} for taxi_name in joint_action}
 
         # do step within new state
         for taxi_name, action in joint_action.items():
@@ -886,7 +893,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.__check_collisions(state, new_state, infos, rewards)
 
         # drop all passengers of dead taxis if configured to do so
-        for taxi_name in self.agents:
+        for taxi_name in joint_action:
             if self.passenger_fumble[taxi_name] and self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]):
                 taxi = new_state.taxi_by_name[taxi_name]
                 taxi.drop_all()
@@ -901,11 +908,11 @@ class MultiTaxiEnv(ParallelEnv):
         # set dones
         env_done = self.env_done(new_state)
         if self.clear_dead_taxis and not env_done:  # set done for all dead taxis
-            dones = {taxi_name: self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]) for taxi_name in self.agents}
+            dones = {taxi_name: self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]) for taxi_name in joint_action}
         else:  # set done for all taxis when episode is complete
-            dones = {taxi_name: env_done for taxi_name in self.agents}
+            dones = {taxi_name: env_done for taxi_name in joint_action}
 
-        truncs = {taxi_name: False for taxi_name in self.agents}
+        truncs = {taxi_name: False for taxi_name in joint_action}
 
         return new_state, rewards, dones, truncs, infos
 
@@ -942,16 +949,16 @@ class MultiTaxiEnv(ParallelEnv):
                         infos[t.name].setdefault('collided_with', []).append(other.id)
 
     def __objective_achieved_reward(self, new_state, infos, rewards):
-        for taxi in filter(lambda t: t.name in self.agents, new_state.taxis):
+        for taxi in filter(lambda t: t.name in infos, new_state.taxis):
             self.__add_reward(taxi.name, infos, rewards, Event.OBJECTIVE)
 
     def __check_stuck_without_fuel(self, new_state, infos, rewards):
-        for taxi in filter(lambda t: t.name in self.agents, new_state.taxis):
+        for taxi in filter(lambda t: t.name in infos, new_state.taxis):
             if self.__taxi_stuck_without_fuel(taxi) and not infos[taxi.name]['dead']:
                 self.__add_reward(taxi.name, infos, rewards, Event.STUCK_WITHOUT_FUEL)
 
     def __check_out_of_time(self, new_state, infos, rewards):
-        for taxi in filter(lambda t: t.name in self.agents, new_state.taxis):
+        for taxi in filter(lambda t: t.name in infos, new_state.taxis):
             if taxi.out_of_time and not infos[taxi.name]['dead']:
                 self.__add_reward(taxi.name, infos, rewards, Event.OUT_OF_TIME)
 
