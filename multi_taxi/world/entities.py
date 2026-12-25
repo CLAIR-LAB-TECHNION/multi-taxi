@@ -12,7 +12,8 @@ class Taxi:
     """
 
     def __init__(self, id_, location, max_capacity, fuel, max_fuel, fuel_type, remaining_steps, max_steps,
-                 passengers=None, can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value):
+                 passengers=None, can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value,
+                 n_steps=0):
         self.id = id_
         self.location = tuple(location)  # assert tuple type for immutability
         self.max_capacity = max_capacity
@@ -33,6 +34,9 @@ class Taxi:
 
         # display-only direction of the last move attempt, excluded from equality, hashing and the text status
         self.heading = heading
+
+        # steps taken, only for the text status of a taxi without a limit, excluded from equality and hashing
+        self.n_steps = n_steps
 
         # set taxi color for rendering
         self.color = COLORS[self.id % len(COLORS)]
@@ -143,11 +147,11 @@ class Taxi:
 
     def __str__(self):
         fuel_str = f'{self.fuel}/{self.max_fuel}' if self.max_fuel != float('inf') else f'{self.fuel}'
-        step_str = (f'{self.remaining_steps}/{self.max_steps}' if self.max_steps != float('inf')
-                    else f'{self.remaining_steps}')
+        step_str = (f'{self.max_steps - self.remaining_steps}/{self.max_steps}' if self.max_steps != float('inf')
+                    else f'{self.n_steps}')
 
         return (f'Taxi{self.id}-{self.color.upper()}: Fuel: {fuel_str}, Location: {self.location}, '
-                f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Remaining steps: {step_str}')
+                f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Step: {step_str}')
 
     def _fields(self):
         # the fields used for equating, copying and hashing, in the order of __init__. the order of riders has no effect
@@ -156,7 +160,7 @@ class Taxi:
                 self.engine_on)
 
     def __copy__(self):
-        return self.__class__(*self._fields(), self.heading)
+        return self.__class__(*self._fields(), self.heading, self.n_steps)
 
     def __deepcopy__(self, memodict={}):
         copy_ = self.__copy__()

@@ -854,6 +854,7 @@ class MultiTaxiEnv(ParallelEnv):
             infos[taxi.name]['dead'] = False
             self.__add_reward(taxi.name, infos, rewards, Event.STEP)
             taxi.remaining_steps -= 1
+            taxi.n_steps += 1
 
             # switch on actions
             if action in {a.value for a in MOVE_ACTIONS}:

@@ -244,14 +244,14 @@ def test_same_state_via_different_routes():
 
 
 def test_steps_count_down_only_with_a_limit():
-    for max_steps, equal, shown in (float('inf'), True, 'inf'), (10, False, '9/10'):
+    for max_steps, equal, shown in (float('inf'), True, '1'), (10, False, '1/10'):
         env = multi_taxi_v0.parallel_env(max_steps=max_steps, has_standby_action=True)
         env.reset()
         s = env.state()
         env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')['standby']})
         later = env.state()
         assert (later == s) == (hash(later) == hash(s)) == equal
-        assert str(later.taxis[0]).endswith(f'Remaining steps: {shown}')
+        assert str(later.taxis[0]).endswith(f'Step: {shown}')
 
 
 def test_every_attribute_is_compared_and_copied():
@@ -259,7 +259,7 @@ def test_every_attribute_is_compared_and_copied():
     taxi = Taxi(0, (1, 1), 4, 5, 10, FuelType.FUEL, 0, 100, [rider])
     values = {'id': 1, 'location': (2, 2), 'destination': (2, 2), 'passengers': []}
     for entity in rider, taxi, MultiTaxiEnvState([taxi], [rider]):
-        for name in vars(entity).keys() - {'heading', 'color'}:
+        for name in vars(entity).keys() - {'heading', 'n_steps', 'color'}:
             changed = copy(entity)
             setattr(changed, name, values.get(name, 'changed'))
             assert changed != entity and hash(changed) != hash(entity), name
