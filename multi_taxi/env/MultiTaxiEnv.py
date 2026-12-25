@@ -840,8 +840,9 @@ class MultiTaxiEnv(ParallelEnv):
         infos = {taxi_name: {'events': []} for taxi_name in joint_action}
 
         # do step within new state
+        taxis = new_state.taxi_by_name
         for taxi_name, action in joint_action.items():
-            taxi = new_state.taxi_by_name[taxi_name]
+            taxi = taxis[taxi_name]
 
             # check if taxi can step at all
             if self.__taxi_is_dead(taxi):
@@ -890,8 +891,8 @@ class MultiTaxiEnv(ParallelEnv):
 
         # drop all passengers of dead taxis if configured to do so
         for taxi_name in joint_action:
-            if self.passenger_fumble[taxi_name] and self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]):
-                taxi = new_state.taxi_by_name[taxi_name]
+            if self.passenger_fumble[taxi_name] and self.__taxi_is_dead(taxis[taxi_name]):
+                taxi = taxis[taxi_name]
                 taxi.drop_all()
 
         if self.objective_achieved(new_state):
@@ -904,7 +905,7 @@ class MultiTaxiEnv(ParallelEnv):
         # set dones
         env_done = self.env_done(new_state)
         if self.clear_dead_taxis and not env_done:  # set done for all dead taxis
-            dones = {taxi_name: self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]) for taxi_name in joint_action}
+            dones = {taxi_name: self.__taxi_is_dead(taxis[taxi_name]) for taxi_name in joint_action}
         else:  # set done for all taxis when episode is complete
             dones = {taxi_name: env_done for taxi_name in joint_action}
 
@@ -915,6 +916,7 @@ class MultiTaxiEnv(ParallelEnv):
     def __check_collisions(self, old_state, new_state, infos, rewards):
         # iterate every pair of taxis that can collide and were not cleared on an earlier step
         live_agents = self.__live_agents(old_state)
+        old_taxis = old_state.taxi_by_name
         collidable_taxis = [t for t in new_state.taxis if t.can_collide and t.name in live_agents]
         for i, taxi1 in enumerate(collidable_taxis):
             for taxi2 in collidable_taxis[i + 1:]:
@@ -929,8 +931,8 @@ class MultiTaxiEnv(ParallelEnv):
                     collision = True
                 else:
                     # check for position swap
-                    old_loc1 = old_state.taxi_by_name[taxi1.name].location
-                    old_loc2 = old_state.taxi_by_name[taxi2.name].location
+                    old_loc1 = old_taxis[taxi1.name].location
+                    old_loc2 = old_taxis[taxi2.name].location
                     if old_loc1 == taxi2.location and old_loc2 == taxi1.location:
                         collision = True
 
@@ -1160,8 +1162,9 @@ class MultiTaxiEnv(ParallelEnv):
         return taxi.collided or self.__taxi_stuck_without_fuel(taxi) or taxi.out_of_time
 
     def __live_agents(self, state):
+        taxis = state.taxi_by_name
         return [name for name in self.possible_agents
-                if not (self.clear_dead_taxis and self.__taxi_is_dead(state.taxi_by_name[name]))]
+                if not (self.clear_dead_taxis and self.__taxi_is_dead(taxis[name]))]
 
     def __dead_taxi_names(self):
         return {taxi.name for taxi in self.__state.taxis if self.__taxi_is_dead(taxi)}
@@ -1360,24 +1363,25 @@ class MultiTaxiEnv(ParallelEnv):
                      if agent in self.__observation_renderers}
         frames = {renderer: renderer.draw(self.__state, self.__dead_taxi_names()) for renderer in renderers}
 
-        return {agent: self.__observe(agent, frames) for agent in self.agents}
+        taxis = self.__state.taxi_by_name
+        return {agent: self.__observe(taxis[agent], frames) for agent in self.agents}
 
-    def __observe(self, agent, frames):
-        obs_type = self.observation_type[agent]
+    def __observe(self, taxi, frames):
+        obs_type = self.observation_type[taxi.name]
         if obs_type == ObservationType.SYMBOLIC:
-            return self.__symbolic_observe(agent)
+            return self.__symbolic_observe(taxi)
         elif obs_type == ObservationType.IMAGE:
-            return self.__image_observe(agent, frames)
+            return self.__image_observe(taxi, frames)
         elif obs_type == ObservationType.MIXED:
             return {
-                ObservationType.SYMBOLIC.value: self.__symbolic_observe(agent),
-                ObservationType.IMAGE.value: self.__image_observe(agent, frames)
+                ObservationType.SYMBOLIC.value: self.__symbolic_observe(taxi),
+                ObservationType.IMAGE.value: self.__image_observe(taxi, frames)
             }
         else:
             raise NotImplementedError(f'unsupported observation type {obs_type}')
 
-    def __symbolic_observe(self, taxi_name):
-        cur_taxi = self.__state.taxi_by_name[taxi_name]
+    def __symbolic_observe(self, cur_taxi):
+        taxi_name = cur_taxi.name
         obs = list(cur_taxi.location)
 
         # fuel info
@@ -1445,15 +1449,14 @@ class MultiTaxiEnv(ParallelEnv):
 
         return np.array(obs)
 
-    def __image_observe(self, taxi_name, frames):
-        renderer, taxi_fov = self.__observation_renderers[taxi_name], self.field_of_view[taxi_name]
+    def __image_observe(self, taxi, frames):
+        renderer, taxi_fov = self.__observation_renderers[taxi.name], self.field_of_view[taxi.name]
 
         if taxi_fov is None:  # use entire map
             return frames[renderer].copy()
 
         # given FOV, crop out FOV square window
-        taxi_loc = self.__state.taxi_by_name[taxi_name].location
-        return renderer.window(frames[renderer], taxi_loc, taxi_fov)
+        return renderer.window(frames[renderer], taxi.location, taxi_fov)
 
     ####################################
     # End Observation Getter Functions #

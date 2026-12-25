@@ -6,11 +6,9 @@ class MultiTaxiEnvState:
         self.taxis = taxis
         self.passengers = passengers
 
-        self.__taxi_map = {taxi.name: taxi for taxi in taxis}
-
     @property
     def taxi_by_name(self):
-        return self.__taxi_map
+        return {taxi.name: taxi for taxi in self.taxis}
 
     def copy(self):
         return deepcopy(self)
@@ -29,4 +27,5 @@ class MultiTaxiEnvState:
         return hash((tuple(self.taxis), tuple(self.passengers)))
 
     def __eq__(self, other):
-        return self.taxis == other.taxis and self.passengers == other.passengers
+        return (isinstance(other, MultiTaxiEnvState) and self.taxis == other.taxis and
+                self.passengers == other.passengers)
