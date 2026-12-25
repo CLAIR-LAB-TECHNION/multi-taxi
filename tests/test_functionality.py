@@ -3,8 +3,9 @@ from copy import copy, deepcopy
 import pytest
 
 from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType, Event
+from multi_taxi.env.state import MultiTaxiEnvState
 from multi_taxi.world.domain_map import FuelStation
-from multi_taxi.world.entities import Taxi
+from multi_taxi.world.entities import Passenger, Taxi
 
 movements = {
     0: (1, 0),  # south
@@ -252,11 +253,16 @@ def test_step_count_is_compared_only_with_a_limit():
         assert (later == s) == (hash(later) == hash(s)) == equal
 
 
-def test_max_capacity_is_compared():
-    taxi = Taxi(0, (1, 1), 4, 5, 10, FuelType.FUEL, 0, 100)
-    larger = copy(taxi)
-    larger.max_capacity = 5
-    assert larger != taxi and hash(larger) != hash(taxi)
+def test_every_attribute_is_compared_and_copied():
+    rider = Passenger(0, (1, 1), (0, 0), 0)
+    taxi = Taxi(0, (1, 1), 4, 5, 10, FuelType.FUEL, 0, 100, [rider])
+    values = {'id': 1, 'location': (2, 2), 'destination': (2, 2), 'passengers': []}
+    for entity in rider, taxi, MultiTaxiEnvState([taxi], [rider]):
+        for name in vars(entity).keys() - {'heading', 'color'}:
+            changed = copy(entity)
+            setattr(changed, name, values.get(name, 'changed'))
+            assert changed != entity and hash(changed) != hash(entity), name
+            assert copy(changed) == deepcopy(changed) == changed, name
 
 
 def test_comparison_with_another_type():

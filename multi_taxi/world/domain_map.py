@@ -5,7 +5,6 @@ from typing import List
 import numpy as np
 
 from ..utils.types import ObstacleType, FuelType
-from ..utils.value_object import ValueObject
 
 FREE_CELL = ' '
 HORIZONTAL_SEP = ':'
@@ -184,13 +183,20 @@ class Location(namedtuple('Location', 'row col')):
         return [self.next_row(), self.prev_row(), self.next_col(), self.prev_col()]
 
 
-class FuelStation(ValueObject):
+class FuelStation:
     def __init__(self, location, fuel_type: FuelType):
         self.location = Location(*location)  # assert tuple type for immutability
         self.fuel_type = fuel_type
 
     def __str__(self):
         return f'{self.fuel_type.name} station at {self.location}'
+
+    def __hash__(self):
+        return hash((self.location, self.fuel_type.value))
+
+    def __eq__(self, other):
+        return (isinstance(other, FuelStation) and other.location == self.location and
+                other.fuel_type == self.fuel_type)
 
 
 class Obstacle(ABC):

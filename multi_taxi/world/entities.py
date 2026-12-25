@@ -1,15 +1,15 @@
+from copy import copy, deepcopy
+
 from ..utils.types import Action
-from ..utils.value_object import ValueObject
 
 PASSENGER_NOT_IN_TAXI = -1
 COLORS = ['yellow', 'red', 'white', 'green', 'cyan', 'blue', 'magenta']
 
 
-class Taxi(ValueObject):
+class Taxi:
     """
     The object representation of a taxi
     """
-    _special = ('n_steps', 'passengers', 'heading')
 
     def __init__(self, id_, location, max_capacity, fuel, max_fuel, fuel_type, n_steps, max_steps, passengers=None,
                  can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value):
@@ -148,13 +148,33 @@ class Taxi(ValueObject):
         return (f'Taxi{self.id}-{self.color.upper()}: Fuel: {fuel_str}, Location: {self.location}, '
                 f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Step: {step_str}')
 
-    def _value(self):
+    def _fields(self, n_steps, passengers):
+        # the constructor arguments, except for the display-only heading
+        return (self.id, self.location, self.max_capacity, self.fuel, self.max_fuel, self.fuel_type, n_steps,
+                self.max_steps, passengers, self.can_collide, self.collided, self.engine_on)
+
+    def _key(self):
         n_steps = None if self.max_steps == float('inf') else self.n_steps  # has no effect without a step limit
 
-        return self._plain_fields(self), n_steps, frozenset(self.passengers)
+        return self._fields(n_steps, frozenset(self.passengers))
+
+    def __copy__(self):
+        return self.__class__(*self._fields(self.n_steps, self.passengers), self.heading)
+
+    def __deepcopy__(self, memodict={}):
+        copy_ = self.__class__(*self._fields(self.n_steps, deepcopy(self.passengers, memodict)), self.heading)
+        memodict[id(self)] = copy_
+
+        return copy_
+
+    def __hash__(self):
+        return hash(self._key())
+
+    def __eq__(self, other):
+        return isinstance(other, Taxi) and self._key() == other._key()
 
 
-class Passenger(ValueObject):
+class Passenger:
     def __init__(self, id_, location, destination, carrying_taxi=PASSENGER_NOT_IN_TAXI):
         self.id = id_
         self.location = tuple(location)  # assert tuple type for immutability
@@ -200,3 +220,21 @@ class Passenger(ValueObject):
             dest_loc = f'Arrived! {dest_loc}'
 
         return f'Passenger{self.id}-{self.color.upper()}: Location: {cur_loc}, Destination: {dest_loc}'
+
+    def _fields(self):
+        return self.id, self.location, self.destination, self.carrying_taxi
+
+    def __hash__(self):
+        return hash(self._fields())
+
+    def __eq__(self, other):
+        return isinstance(other, Passenger) and self._fields() == other._fields()
+
+    def __copy__(self):
+        return self.__class__(*self._fields())
+
+    def __deepcopy__(self, memodict={}):
+        copy_ = copy(self)
+        memodict[id(self)] = copy_
+
+        return copy_
