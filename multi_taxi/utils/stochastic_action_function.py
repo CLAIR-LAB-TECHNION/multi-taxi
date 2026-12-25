@@ -92,12 +92,9 @@ class StochasticActionFunction:
         # create a sequence of possible actions and corresponding probabilities.
         possible_actions, action_probs = zip(*possible_actions_dict.items())
 
-        # rng.choice allows for float32 rounding only if it gets a float32 array
-        if np.array(action_probs).dtype == np.float32:
-            action_probs = np.array(action_probs)
-
-        # sample one of the possible actions, weighted by their given probabilities.
-        return possible_actions[rng.choice(len(possible_actions), p=action_probs)]
+        # sample one of the possible actions, weighted by their given probabilities. rng.choice allows for float32
+        # rounding only in an array.
+        return possible_actions[rng.choice(len(possible_actions), p=np.array(action_probs))]
 
     def get_actions_probs(self, chosen_action):
         if chosen_action not in self.probs_dict or not self.probs_dict[chosen_action]:
