@@ -75,9 +75,9 @@ class StochasticActionFunction:
                 raise ValueError(f'Bad probability distribution for action {action}: '
                                  f'values must be in [0, 1], but got {probs_dict[action]}')
 
-            # check that the sum is 1 within numpy's rng.choice tolerance
+            # check that the sum is 1 within numpy's rng.choice tolerance, or within rounding for float32
             probs_sum = np.sum(action_probs)
-            if abs(probs_sum - 1) > 1e-8:
+            if abs(probs_sum - 1) > (1e-6 if isinstance(probs_sum, np.float32) else 1e-8):
                 raise ValueError(f'Bad probability distribution for action {action}: '
                                  f'sum of probabilities is not 1: sum({probs_dict[action]}) = {probs_sum}')
 
@@ -92,8 +92,12 @@ class StochasticActionFunction:
         # create a sequence of possible actions and corresponding probabilities.
         possible_actions, action_probs = zip(*possible_actions_dict.items())
 
+        # rng.choice allows for float32 rounding only if it gets a float32 array
+        if np.array(action_probs).dtype == np.float32:
+            action_probs = np.array(action_probs)
+
         # sample one of the possible actions, weighted by their given probabilities.
-        return rng.choice(possible_actions, p=action_probs)
+        return possible_actions[rng.choice(len(possible_actions), p=action_probs)]
 
     def get_actions_probs(self, chosen_action):
         if chosen_action not in self.probs_dict or not self.probs_dict[chosen_action]:

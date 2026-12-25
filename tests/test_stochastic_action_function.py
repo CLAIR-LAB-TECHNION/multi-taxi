@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from multi_taxi import multi_taxi_v0, Action
@@ -7,6 +8,7 @@ from multi_taxi.utils.stochastic_action_function import StochasticActionFunction
 @pytest.mark.parametrize('probs', [
     {'north': 0.7, 'east': 0.2, 'west': 0.1},  # adds up to just below 1
     {'north': 0.05, 'south': 0.55, 'east': 0.3, 'west': 0.1},  # adds up to just above 1
+    dict(zip(['north', 'south', 'east', 'west'], np.float32([0.1, 0.6, 0.1, 0.2]))),  # off in float32 and in float64
 ])
 def test_sum_off_by_rounding_can_be_sampled(probs):
     assert StochasticActionFunction({'north': probs})('north') in probs
@@ -42,5 +44,7 @@ def test_transitions_exclude_impossible_outcomes():
     env = multi_taxi_v0.parallel_env(specify_passenger_pickup=True,
                                      stochastic_actions={'pickup0': {'pickup0': 1.0, 'north': 0.0}})
     env.reset()
-    transitions = env.state_action_transitions(env.state(), {'taxi_0': env.get_action_map('taxi_0')['pickup0']})
+    actions = {'taxi_0': env.get_action_map('taxi_0')['pickup0']}
+    transitions = env.state_action_transitions(env.state(), actions)
     assert [infos['taxi_0']['performed_transition'] for *_, infos, _ in transitions] == ['pickup0']
+    assert type(env.step(actions)[-1]['taxi_0']['performed_transition']) is str  # not np.str_
