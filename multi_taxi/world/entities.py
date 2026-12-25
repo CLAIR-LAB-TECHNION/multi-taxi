@@ -149,30 +149,27 @@ class Taxi:
         return (f'Taxi{self.id}-{self.color.upper()}: Fuel: {fuel_str}, Location: {self.location}, '
                 f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Remaining steps: {step_str}')
 
-    def _fields(self, passengers):
-        # the fields used for equating, copying and hashing, in the order of __init__. copies pass the actual riders,
-        # comparisons pass the value of `_comparison_key`
+    def _fields(self):
+        # the fields used for equating, copying and hashing, in the order of __init__. the order of riders has no effect
         return (self.id, self.location, self.max_capacity, self.fuel, self.max_fuel, self.fuel_type,
-                self.remaining_steps, self.max_steps, passengers, self.can_collide, self.collided, self.engine_on)
-
-    def _comparison_key(self):
-        # equal for taxis that behave the same. the order of riders has no effect
-        return self._fields(frozenset(self.passengers))
+                self.remaining_steps, self.max_steps, frozenset(self.passengers), self.can_collide, self.collided,
+                self.engine_on)
 
     def __copy__(self):
-        return self.__class__(*self._fields(self.passengers), self.heading)
+        return self.__class__(*self._fields(), self.heading)
 
     def __deepcopy__(self, memodict={}):
-        copy_ = self.__class__(*self._fields(deepcopy(self.passengers, memodict)), self.heading)
+        copy_ = self.__copy__()
         memodict[id(self)] = copy_
+        copy_.passengers = [deepcopy(p, memodict) for p in self.passengers]
 
         return copy_
 
     def __hash__(self):
-        return hash(self._comparison_key())
+        return hash(self._fields())
 
     def __eq__(self, other):
-        return isinstance(other, Taxi) and self._comparison_key() == other._comparison_key()
+        return isinstance(other, Taxi) and self._fields() == other._fields()
 
 
 class Passenger:
