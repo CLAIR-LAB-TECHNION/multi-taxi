@@ -85,3 +85,23 @@ def test_random_taxi_avoids_fixed_ones_it_can_collide_with():
 def test_positional_seed():
     env = multi_taxi_v0.parallel_env()
     np.testing.assert_equal(env.reset(42), env.reset(seed=42))
+
+
+def test_sampled_coordinates_are_python_ints():
+    env = multi_taxi_v0.parallel_env(intermediate_dropoff_reward_by_distance=True, render_mode='ansi')
+    env.reset(seed=0)
+    assert 'np.' not in env.render()
+
+    s = env.state()
+    s.passengers[0].location = s.taxis[0].location
+    s.taxis[0].pick_up(s.passengers[0])
+    env.unwrapped.set_state(s)
+    reward = env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')['dropoff']})[1]['taxi_0']
+    assert isinstance(reward, int)
+
+
+def test_fuel_station_at_sampled_location():
+    # the only cell is a fuel station
+    domain_map = multi_taxi_v0.parallel_env(domain_map=['+-+', '|F|', '+-+']).unwrapped.domain_map
+    location, = domain_map.sample_free_locations(1)
+    assert domain_map.fuel_station_at_location(location).location == (0, 0)

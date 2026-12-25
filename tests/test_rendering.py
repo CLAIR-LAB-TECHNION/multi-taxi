@@ -53,6 +53,13 @@ def test_unsupported_render_mode(monkeypatch):
         env.render()
 
 
+def test_orders_have_their_own_status_lines():
+    env = multi_taxi_v0.parallel_env(num_passengers=2, pickup_order=[1, 0], dropoff_order=[0, 1], render_mode='ansi')
+    env.reset(seed=0)
+    assert env.render().splitlines()[-3:] == ['Passenger pickup order: [1, 0]', 'Passenger dropoff order: [0, 1]',
+                                              'Env done: False']
+
+
 @pytest.mark.parametrize('side_panel', [False, True])
 @pytest.mark.parametrize('cell_size', [16, 32, 64])
 @pytest.mark.parametrize('domain_map', [maps.DEFAULT_MAP, maps.SMALL_MAP, maps.BIG_MAP] +

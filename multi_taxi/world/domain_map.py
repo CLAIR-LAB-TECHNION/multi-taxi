@@ -72,11 +72,7 @@ class DomainMap:
     def sample_free_locations(self, n, distinct=True, rng=np.random):
         locations_idx = rng.choice(range(len(self.__free_locations)), size=n, replace=not distinct)
 
-        # convert idx to location
-        rows, cols = zip(*[self.__free_locations[i] for i in locations_idx])
-        locations = np.array([rows, cols]).T
-
-        return locations
+        return [self.__free_locations[i] for i in locations_idx]
 
     def get_map_value_at_location(self, location):
         map_row, map_col = self.location_to_domain_map_idx(*location)
