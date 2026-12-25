@@ -327,8 +327,9 @@ def test_heading(engine_on, fuel, action, heading, location):
     s.taxis[0].location, s.taxis[0].engine_on, s.taxis[0].fuel = (0, 2), engine_on, fuel
     env.unwrapped.set_state(s)
 
-    env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')[action]})
+    *_, infos = env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')[action]})
 
+    assert not infos['taxi_0']['dead']
     assert env.state().taxis[0].heading == heading and env.state().taxis[0].location == location
     assert env.state().taxis[0].fuel == max(fuel - engine_on, 0)
 

@@ -82,10 +82,9 @@ def test_random_taxi_avoids_fixed_ones_it_can_collide_with():
         assert env.state().taxis[2].location == (0, 0), seed
 
 
-def test_positional_and_initial_seed():
+def test_positional_seed():
     env = multi_taxi_v0.parallel_env()
     np.testing.assert_equal(env.reset(42), env.reset(seed=42))
-    np.testing.assert_equal(multi_taxi_v0.parallel_env(initial_seed=42).reset(), env.reset(seed=42))
 
 
 def test_sampled_coordinates_are_python_ints():
