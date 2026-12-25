@@ -22,7 +22,11 @@ class _FixedLocationsAECWrapper(_FixedLocationsMixin, BaseWrapper):
         return self.env.agent_iter(max_iter)
 
 
-class _FixedLocationsGymWrapper(_FixedLocationsMixin, gymnasium.Wrapper):
+class _FixedLocationsGymWrapper(_FixedLocationsMixin, gymnasium.Wrapper, gymnasium.utils.RecordConstructorArgs):
+    def __init__(self, env, option, locs):
+        gymnasium.utils.RecordConstructorArgs.__init__(self, option=option, locs=locs)  # for `spec.make`
+        super().__init__(env, option, locs)
+
     def __getattr__(self, name):
         if name.startswith('_'):
             raise AttributeError(name)
@@ -31,7 +35,7 @@ class _FixedLocationsGymWrapper(_FixedLocationsMixin, gymnasium.Wrapper):
 
 def _fix_locations(env, option, locs):
     """Wraps `env` in the API it already has. `reset` gets `locs` (row, col, row, col, ...) as `option`."""
-    if isinstance(env, gymnasium.Env):  # checked first, since `SingleTaxiWrapper` is a `ParallelEnv` too
+    if isinstance(env, gymnasium.Env):
         return _FixedLocationsGymWrapper(env, option, locs)
     if isinstance(env, AECEnv):
         return _FixedLocationsAECWrapper(env, option, locs)
