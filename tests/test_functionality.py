@@ -212,7 +212,7 @@ def test_state_equals_its_copy_with_a_rider():
     taxi, passenger = s.taxis[0], s.passengers[0]
     passenger.location = taxi.location
 
-    for act, arg in [(taxi.pick_up, passenger), (taxi.move, Action.SOUTH.value)]:
+    for act, arg in [(taxi.pick_up, passenger), (taxi.move, Action.SOUTH)]:
         act(arg)
         assert passenger in taxi
         assert s == s.copy()
@@ -220,6 +220,13 @@ def test_state_equals_its_copy_with_a_rider():
 
     taxi.drop_off(passenger)
     assert passenger not in taxi
+
+
+def test_move_rejects_unknown_direction():
+    env = multi_taxi_v0.parallel_env()
+    env.reset()
+    with pytest.raises(ValueError, match='up'):
+        env.state().taxis[0].move('up')
 
 
 def test_same_state_via_different_routes():

@@ -22,9 +22,7 @@ class JointStochasticActionFunction:
         joint_action = OrderedDict(joint_action.items())
 
         # list of lists of (action, probability) pairs
-        possible_actions = [list(self.saf_dict[agent].get_actions_probs(action).items())
-                            if action in self.saf_dict[agent].probs_dict
-                            else [(action, 1.0)]  # action not stochastic
+        possible_actions = [[(a, p) for a, p in self.saf_dict[agent].get_actions_probs(action).items() if p > 0]
                             for agent, action in joint_action.items()]
 
         # iterate all possible action combinations

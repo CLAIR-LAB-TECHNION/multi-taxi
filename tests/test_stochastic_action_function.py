@@ -1,5 +1,6 @@
 import pytest
 
+from multi_taxi import multi_taxi_v0, Action
 from multi_taxi.utils.stochastic_action_function import StochasticActionFunction
 
 
@@ -15,3 +16,31 @@ def test_sum_off_by_rounding_can_be_sampled(probs):
 def test_wrong_sum_is_rejected(east):
     with pytest.raises(ValueError, match='sum of probabilities is not 1'):
         StochasticActionFunction({'north': {'north': 0.7, 'east': east}})
+
+
+def test_shared_table_of_enum_members():
+    # only taxi_0 has the intended action
+    env = multi_taxi_v0.parallel_env(num_taxis=2, has_engine_control=[True, False],
+                                     stochastic_actions={Action.ENGINE_OFF: {Action.SOUTH: 1.0}})
+    env.reset()
+    *_, infos = env.step({'taxi_0': env.get_action_map('taxi_0')[Action.ENGINE_OFF], 'taxi_1': 0})
+    assert infos['taxi_0']['performed_transition'] == 'south'
+
+
+@pytest.mark.parametrize('stochastic_actions', [
+    {'north': {'engine_off': 1.0}},  # taxi_1 cannot perform the outcome
+    {'nroth': {'north': 1.0}},  # no taxi has the intended action
+    [None, {'engine_off': {'north': 1.0}}],  # given to a taxi without the intended action
+])
+def test_actions_the_taxi_does_not_have_are_rejected(stochastic_actions):
+    with pytest.raises(ValueError, match='it does not have'):
+        multi_taxi_v0.parallel_env(num_taxis=2, has_engine_control=[True, False],
+                                   stochastic_actions=stochastic_actions)
+
+
+def test_transitions_exclude_impossible_outcomes():
+    env = multi_taxi_v0.parallel_env(specify_passenger_pickup=True,
+                                     stochastic_actions={'pickup0': {'pickup0': 1.0, 'north': 0.0}})
+    env.reset()
+    transitions = env.state_action_transitions(env.state(), {'taxi_0': env.get_action_map('taxi_0')['pickup0']})
+    assert [infos['taxi_0']['performed_transition'] for *_, infos, _ in transitions] == ['pickup0']

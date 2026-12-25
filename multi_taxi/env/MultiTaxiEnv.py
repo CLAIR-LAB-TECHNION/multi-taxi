@@ -267,6 +267,8 @@ class MultiTaxiEnv(ParallelEnv):
                                 }.
                                 see `multi_taxi.utils.types.Action` for available actions. see
                                 `multi_taxi.utils.stochastic_actions` for more details.
+                                raises a `ValueError` for actions the taxi does not have. in a dictionary given for all
+                                taxis, an intended action applies to the taxis that have it. at least one must.
             observation_type: determines the type of observations received for the taxi. There are three types of
                               observations:
                                   SYMBOLIC - A vector of symbolic values
@@ -441,6 +443,16 @@ class MultiTaxiEnv(ParallelEnv):
         self.__action_index_to_name = self.__get_action_space_disambiguation()
         self.__action_name_to_index = {taxi: {name: idx for idx, name in self.__action_index_to_name[taxi].items()}
                                        for taxi in self.__action_index_to_name}  # flip index-name to name-index pairs
+
+        # check that the stochastic actions are actions of their taxi
+        all_names = set().union(*self.__action_name_to_index.values())
+        for taxi, names in self.__action_name_to_index.items():
+            for action, outcomes in self.stochastic_action_function[taxi].probs_dict.items():
+                if not isinstance(stochastic_actions, list) and action in all_names - names.keys():
+                    continue  # applies only to other taxis
+                if unknown := {action, *outcomes} - names.keys():
+                    raise ValueError(f'bad stochastic actions for {taxi}: it does not have {unknown}')
+
         self.__action_spaces = {taxi: spaces.Discrete(len(names))
                                 for taxi, names in self.__action_index_to_name.items()}
 
