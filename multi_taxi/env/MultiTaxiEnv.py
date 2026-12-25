@@ -298,7 +298,7 @@ class MultiTaxiEnv(ParallelEnv):
         # set random seed if specified
         self._np_random = None
         self._np_random_seed = None
-        self.seed(initial_seed)
+        self.seed(self.__single_value_config(initial_seed, int, None))
 
         # set render mode
         assert render_mode is None or render_mode in self.metadata["render_modes"]
