@@ -149,12 +149,14 @@ class Taxi:
                 f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Step: {step_str}')
 
     def _fields(self, n_steps, passengers):
-        # the fields used for equating, copying and hashing, in the order of __init__
+        # the fields used for equating, copying and hashing, in the order of __init__. copies pass the actual step count
+        # and riders, comparisons pass the values of `_comparison_key`
         return (self.id, self.location, self.max_capacity, self.fuel, self.max_fuel, self.fuel_type, n_steps,
                 self.max_steps, passengers, self.can_collide, self.collided, self.engine_on)
 
-    def _key(self):
-        n_steps = None if self.max_steps == float('inf') else self.n_steps  # has no effect without a step limit
+    def _comparison_key(self):
+        # equal for taxis that behave the same. steps have no effect without a limit, the order of riders never does
+        n_steps = None if self.max_steps == float('inf') else self.n_steps
 
         return self._fields(n_steps, frozenset(self.passengers))
 
@@ -168,10 +170,10 @@ class Taxi:
         return copy_
 
     def __hash__(self):
-        return hash(self._key())
+        return hash(self._comparison_key())
 
     def __eq__(self, other):
-        return isinstance(other, Taxi) and self._key() == other._key()
+        return isinstance(other, Taxi) and self._comparison_key() == other._comparison_key()
 
 
 class Passenger:
