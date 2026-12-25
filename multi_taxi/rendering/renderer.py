@@ -890,7 +890,7 @@ def cause(t, kind):
     if kind == 'crash':
         return 'crash'
     if kind == 'dead':
-        return 'steps' if t.max_steps != INF and t.n_steps >= t.max_steps else 'fuel'
+        return 'steps' if t.out_of_time else 'fuel'
     if kind == 'off':
         return 'off'
     return None
@@ -1192,7 +1192,7 @@ class Renderer:
             return out
         pill, ph = None, round((self.cs if crowded else s) * 0.19)
         if t.max_steps != INF and digit_scale(ph):
-            left = max(0, int(t.max_steps - t.n_steps))
+            left = max(0, int(t.remaining_steps))
             pill = pill_sprite(ph, str(left), (255, 255, 255) if left else (255, 110, 110))
             if pill.get_width() <= (s / 2 if crowded else round(s * 0.97)):  # in a shared cell, half its slot
                 area = pill.get_rect(topleft=(x + round(s * 0.97) - pill.get_width(), y + round(s * 0.985) - ph))
@@ -1313,7 +1313,7 @@ class Renderer:
             n = len(str(int(t.max_fuel)))
             self.text(f, f'{int(t.fuel):>{n}}/{int(t.max_fuel)}', x + c['fuel_text'], y + rh / 2, PANEL_TEXT)
         if t.max_steps != INF:
-            left = max(0, int(t.max_steps - t.n_steps))
+            left = max(0, int(t.remaining_steps))
             n = len(str(int(t.max_steps)))
             self.text(f, f'{left:>{n}}/{int(t.max_steps)}', x + c['steps'], y + rh / 2,
                       PANEL_TEXT if left else (255, 120, 120))

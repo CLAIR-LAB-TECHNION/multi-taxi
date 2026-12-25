@@ -116,7 +116,7 @@ def test_heading_in_image_observation(show_heading):
     ('taxis', 'location', (2, 2), False),
     ('taxis', 'heading', 'west', False),
     ('taxis', 'fuel', 3, True),
-    ('taxis', 'n_steps', 5, True),
+    ('taxis', 'remaining_steps', 5, True),
     ('taxis', 'engine_on', False, True),
     ('taxis', 'collided', True, True),
     ('passengers', 'location', (2, 2), True),
@@ -148,13 +148,27 @@ def test_causes_of_death_look_different(side_panel):
     env.reset(seed=0)
     alive = env.state()
     frames = []
-    for attribute, value in [('collided', True), ('fuel', 0), ('n_steps', 20)]:
+    for attribute, value in [('collided', True), ('fuel', 0), ('remaining_steps', 0)]:
         state = alive.copy()
         setattr(state.taxis[0], attribute, value)
         env.unwrapped.set_state(state)
         frames.append(map_and_panel(env, env.render()))
     for a, b in combinations(frames, 2):
         assert all(not np.array_equal(x, y) for x, y in zip(a, b) if x.size)
+
+
+@pytest.mark.parametrize('side_panel', [False, True])
+def test_steps_beyond_the_limit_are_shown_as_0(side_panel):
+    env = multi_taxi_v0.parallel_env(max_steps=20, render_mode='rgb_array', render_side_panel=side_panel)
+    env.reset(seed=0)
+    state = env.state()
+    frames = []
+    for remaining_steps in [0, -5]:
+        state.taxis[0].remaining_steps = remaining_steps
+        assert state.taxis[0].out_of_time
+        env.unwrapped.set_state(state)
+        frames.append(env.render())
+    assert np.array_equal(*frames)
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
@@ -305,7 +319,7 @@ def test_steps_in_shared_cell(num_taxis, shown):
     env.unwrapped.set_state(state)
     frame = env.render()
 
-    state.taxis[0].n_steps = 5
+    state.taxis[0].remaining_steps = 5
     assert np.array_equal(env.render(), frame) != shown
 
 
@@ -354,8 +368,8 @@ def test_number_sprite_caches_are_bounded():
                                          render_side_panel=side_panel)
         env.reset(seed=0)
         state = env.state()
-        for n_steps in range(600):
-            state.taxis[0].n_steps = n_steps
+        for remaining_steps in range(600):
+            state.taxis[0].remaining_steps = remaining_steps
             env.unwrapped.set_state(state)
             env.render()
         if cell_size == 32:
@@ -526,7 +540,7 @@ def test_panel_state_of_cleared_taxi_shows_its_cause(riders):
         alive.taxis[0].pick_up(alive.passengers[0])
     renderer = env.unwrapped._MultiTaxiEnv__renderer
     columns = []
-    for attribute, value in [('collided', True), ('fuel', 0), ('n_steps', 20)]:
+    for attribute, value in [('collided', True), ('fuel', 0), ('remaining_steps', 0)]:
         state = alive.copy()
         setattr(state.taxis[0], attribute, value)
         env.unwrapped.set_state(state)
@@ -539,8 +553,8 @@ def test_steps_pill_shows_each_taxis_steps_left():
     env = multi_taxi_v0.parallel_env(num_taxis=2, domain_map=maps.SMALL_MAP, max_steps=20, render_mode='rgb_array')
     env.reset(seed=0)
     state = env.state()
-    for taxi, n_steps in zip(state.taxis, [13, 8]):  # 7 and 12 steps left
-        taxi.location, taxi.n_steps = (2, 2), n_steps
+    for taxi, remaining_steps in zip(state.taxis, [7, 12]):
+        taxi.location, taxi.remaining_steps = (2, 2), remaining_steps
     state.passengers[0].location = state.passengers[0].destination = (0, 0)  # arrived, so not drawn
     env.unwrapped.set_state(state)
     frame = env.render()
@@ -611,7 +625,7 @@ def test_crowd_stays_in_its_cell(num_taxis, num_passengers):
 
 KINDS = {  # how a taxi of each kind is made, and the kind the renderer draws it as
     'on': ({}, 'on'), 'off': ({'engine_on': False}, 'off'), 'fuel': ({'fuel': 0}, 'dead'),
-    'steps': ({'n_steps': 30, 'max_steps': 30}, 'dead'), 'crash': ({'collided': True}, 'crash'),
+    'steps': ({'remaining_steps': 0, 'max_steps': 30}, 'dead'), 'crash': ({'collided': True}, 'crash'),
     'ghost': ({'collided': True}, 'ghost'),
 }
 
@@ -625,7 +639,7 @@ def bare_renderer(cell_size, layout='map'):
 def cell_taxi(taxi_id, name, riders, max_fuel=float('inf'), max_steps=float('inf'), heading='north'):
     """A taxi of one of KINDS with its riders, and the kind it is drawn as."""
     made, kind = KINDS[name]
-    taxi = Taxi(taxi_id, (0, 0), float('inf'), max_fuel, max_fuel, FuelType.FUEL, 0, max_steps,
+    taxi = Taxi(taxi_id, (0, 0), float('inf'), max_fuel, max_fuel, FuelType.FUEL, max_steps, max_steps,
                 [Passenger(10 * taxi_id + j, (0, 0), (1, 1)) for j in range(riders)])
     for attribute, value in {'heading': heading, **made}.items():
         setattr(taxi, attribute, value)
@@ -768,13 +782,14 @@ def test_cell_drawing_sweep():
             if 'gauge' in overlays and t.fuel:
                 changes(t, 'fuel', 1)
             if 'pill' in overlays:
-                changes(t, 'n_steps', t.n_steps - 1)
+                changes(t, 'remaining_steps', t.remaining_steps + 1)
             if 'icon' in overlays and kind == 'off':  # the engine-off icon goes when the taxi is drawn as driving
                 taxis[i] = t, 'on'
                 assert not np.array_equal(draw_cell(renderer, taxis, small), base)
                 taxis[i] = t, kind
             if 'icon' in overlays and kind == 'dead' and renderer.layout == 'side' and t.max_steps != float('inf'):
-                changes(t, 'n_steps', 0 if t.n_steps else t.max_steps)  # the cause of death, alone in the side layout
+                # the cause of death, alone in the side layout
+                changes(t, 'remaining_steps', 0 if t.remaining_steps else t.max_steps)
 
 
 @pytest.mark.parametrize('taxis', [[('off', 4), ('fuel', 2)], [('fuel', 2), ('off', 4)], [('fuel', 2), ('fuel', 2)]])

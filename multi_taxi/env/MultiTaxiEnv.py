@@ -768,7 +768,7 @@ class MultiTaxiEnv(ParallelEnv):
                                 list(self.max_fuel.values()),  # all taxis start with max fuel
                                 list(self.max_fuel.values()),
                                 list(self.fuel_type.values()),
-                                [0] * self.num_taxis,  # all taxis start at step 0
+                                list(self.max_steps.values()),  # all taxis start with max steps
                                 list(self.max_steps.values()),
                                 [None] * self.num_taxis,  # no taxi is carrying a passenger
                                 list(self.can_collide.values()),
@@ -853,7 +853,7 @@ class MultiTaxiEnv(ParallelEnv):
             # step will execute
             infos[taxi.name]['dead'] = False
             self.__add_reward(taxi.name, infos, rewards, Event.STEP)
-            taxi.n_steps += 1
+            taxi.remaining_steps -= 1
 
             # switch on actions
             if action in {a.value for a in MOVE_ACTIONS}:
@@ -1390,7 +1390,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         # remaining steps info
         if not self.infinite_steps[taxi_name]:
-            obs.append(cur_taxi.max_steps - cur_taxi.n_steps)
+            obs.append(cur_taxi.remaining_steps)
 
         # engine control
         if self.has_engine_control[taxi_name]:
@@ -1414,7 +1414,7 @@ class MultiTaxiEnv(ParallelEnv):
 
                 # remaining steps info
                 if not self.infinite_steps[other_taxi.name]:
-                    obs.append(other_taxi.max_steps - other_taxi.n_steps)
+                    obs.append(other_taxi.remaining_steps)
 
                 # engine control
                 if self.has_engine_control[other_taxi.name]:
