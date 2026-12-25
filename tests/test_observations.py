@@ -55,6 +55,7 @@ TRUE_SPACES = {
     },
     'two_taxi_small_map': {f'taxi_{i}': [5, 5, 5, 5, 5, 5, 2, 2, 2] for i in range(2)},
     'two_taxi_see_each_other_small_map': {f'taxi_{i}': [5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 2] for i in range(2)},
+    'three_taxi_clear_collided': {f'taxi_{i}': [7, 12, 2, 7, 12, 7, 12, 2, 2, 2, 2] for i in range(3)},
     'single_taxi_image_observation': {'taxi_0': [0, 255, (486, 806, 3)]},
     'single_taxi_multi_observation': {'taxi_0': {
             'symbolic': [7, 12, 7, 12, 7, 12, 2, 2, 7, 12, 7, 12, 2, 2],

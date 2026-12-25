@@ -110,6 +110,11 @@
         "domain_map": "SMALL_MAP",
         "can_see_other_taxi_info": true
     },
+    "three_taxi_clear_collided": {
+        "num_taxis": 3,
+        "can_collide": true,
+        "clear_dead_taxis": true
+    },
     "single_taxi_image_observation": {
         "num_passengers": 2,
         "specify_passenger_pickup": true,
