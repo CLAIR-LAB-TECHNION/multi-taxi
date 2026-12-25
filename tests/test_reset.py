@@ -73,6 +73,15 @@ def test_random_locations_stay_distinct_from_fixed_ones():
         assert len({p.destination for p in state.passengers}) == 3, seed
 
 
+def test_random_taxi_avoids_fixed_ones_it_can_collide_with():
+    env = multi_taxi_v0.parallel_env(num_taxis=3, domain_map=['+---+', '| : |', '+---+'],
+                                     can_collide=[False, True, True], distinct_taxi_initial_locations=False)
+    env = FixedTaxiStartLocationsWrapper(env, 0, 0, 0, 1)
+    for seed in range(10):
+        env.reset(seed=seed)
+        assert env.state().taxis[2].location == (0, 0), seed
+
+
 def test_positional_seed():
     env = multi_taxi_v0.parallel_env()
     np.testing.assert_equal(env.reset(42), env.reset(seed=42))

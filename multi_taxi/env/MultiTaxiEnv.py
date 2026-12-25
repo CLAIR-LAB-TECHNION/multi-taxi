@@ -450,7 +450,8 @@ class MultiTaxiEnv(ParallelEnv):
     def reset(self, seed=None, options=None):
         """
         `options` can hold `taxi_locations`, `passenger_locations` and `passenger_destinations`, each a list of
-        (row, col) tuples for the first taxis or passengers. all other locations are random.
+        (row, col) tuples for the first taxis or passengers. these are used as given, even if the `distinct_*` and
+        `allow_*_on_reset` arguments forbid them. all other locations are random and follow those arguments.
         """
         # set seed if given
         if seed is not None:
@@ -767,7 +768,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         # check for collisions on initial locations if not sampled discretely and collisions are not allowed
         if not self.sample_locations_distinctly and not self.allow_collided_taxis_on_reset:
-            start_locations = self.__fix_colliding_taxis(start_locations)
+            start_locations = self.__fix_colliding_taxis(start_locations, fixed_locations)
 
         self.__place_fixed_locations(start_locations, fixed_locations, self.sample_locations_distinctly)
 
@@ -796,12 +797,14 @@ class MultiTaxiEnv(ParallelEnv):
 
         return taxis
 
-    def __fix_colliding_taxis(self, start_locations):
+    def __fix_colliding_taxis(self, start_locations, fixed_locations):
         colliding_taxis = [i for i, can_collide in enumerate(self.can_collide.values()) if can_collide]
         if len(colliding_taxis) > 1:
             colliding_taxis_start_locations = self.domain_map.sample_free_locations(len(colliding_taxis),
                                                                                     distinct=True,
                                                                                     rng=self._np_random)
+            fixed_colliding = [fixed_locations[i] for i in colliding_taxis if i < len(fixed_locations)]
+            self.__place_fixed_locations(colliding_taxis_start_locations, fixed_colliding, distinct=True)
             for i, loc in zip(colliding_taxis, colliding_taxis_start_locations):
                 start_locations[i] = loc
 
