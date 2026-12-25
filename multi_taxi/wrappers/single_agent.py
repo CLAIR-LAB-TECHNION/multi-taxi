@@ -42,9 +42,17 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
     def _np_random(self):
         return self.env.unwrapped._np_random
 
+    @_np_random.setter
+    def _np_random(self, np_random):
+        self.env.unwrapped._np_random = np_random
+
     @property
     def _np_random_seed(self):
         return self.env.unwrapped._np_random_seed
+
+    @_np_random_seed.setter
+    def _np_random_seed(self, seed):
+        self.env.unwrapped._np_random_seed = seed
 
     def reset(self, seed=None, options=None):
         # run `reset` as usual.

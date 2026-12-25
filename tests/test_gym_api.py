@@ -40,11 +40,17 @@ def test_gym_env_np_random():
     env.reset(seed=42)
     assert env.np_random.bit_generator.state == rng_state
 
+    env.np_random = rng = np.random.default_rng(0)
+    rng_state = rng.bit_generator.state
+    env.reset()  # sampling an episode advances the assigned generator
+    assert rng.bit_generator.state != rng_state
+    assert env.np_random_seed == -1
+
 
 def test_gym_env_metadata():
     env = single_taxi_v0.gym_env()
 
-    assert env.metadata['render_modes'] == env.unwrapped.metadata['render_modes']
+    assert env.metadata == env.unwrapped.metadata
     assert env.metadata['name'] == 'single_taxi_v0'
 
     # renaming the single-taxi env must not rename the underlying multi-taxi env (shared class attribute)
