@@ -191,7 +191,8 @@ class FuelStation:
         return hash((self.location, self.fuel_type.value))
 
     def __eq__(self, other):
-        return other.location == self.location and other.fuel_type == self.fuel_type
+        return (isinstance(other, FuelStation) and other.location == self.location and
+                other.fuel_type == self.fuel_type)
 
 
 class Obstacle(ABC):

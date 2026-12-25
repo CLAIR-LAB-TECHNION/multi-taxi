@@ -3,7 +3,9 @@ from copy import copy, deepcopy
 import pytest
 
 from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType, Event
-from multi_taxi.world.entities import Taxi
+from multi_taxi.env.state import MultiTaxiEnvState
+from multi_taxi.world.domain_map import FuelStation
+from multi_taxi.world.entities import Passenger, Taxi
 
 movements = {
     0: (1, 0),  # south
@@ -212,7 +214,7 @@ def test_state_equals_its_copy_with_a_rider():
     taxi, passenger = s.taxis[0], s.passengers[0]
     passenger.location = taxi.location
 
-    for act, arg in [(taxi.pick_up, passenger), (taxi.move, Action.SOUTH.value)]:
+    for act, arg in [(taxi.pick_up, passenger), (taxi.move, Action.SOUTH)]:
         act(arg)
         assert passenger in taxi
         assert s == s.copy()
@@ -220,6 +222,13 @@ def test_state_equals_its_copy_with_a_rider():
 
     taxi.drop_off(passenger)
     assert passenger not in taxi
+
+
+def test_move_rejects_unknown_direction():
+    env = multi_taxi_v0.parallel_env()
+    env.reset()
+    with pytest.raises(ValueError, match='up'):
+        env.state().taxis[0].move('up')
 
 
 def test_same_state_via_different_routes():
@@ -239,6 +248,48 @@ def test_same_state_via_different_routes():
 
     assert results[0] == results[1]
     assert hash(results[0]) == hash(results[1])
+
+
+def test_steps_count_down_only_with_a_limit():
+    for max_steps, equal, shown in (float('inf'), True, '1'), (10, False, '1/10'):
+        env = multi_taxi_v0.parallel_env(max_steps=max_steps, has_standby_action=True)
+        env.reset()
+        s = env.state()
+        env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')['standby']})
+        later = env.state()
+        assert (later == s) == (hash(later) == hash(s)) == equal
+        assert str(later.taxis[0]).endswith(f'Step: {shown}')
+
+
+def test_every_attribute_is_compared_and_copied():
+    rider = Passenger(0, (1, 1), (0, 0), 0)
+    taxi = Taxi(0, (1, 1), 4, 5, 10, FuelType.FUEL, 0, 100, [rider])
+    values = {'id': 1, 'location': (2, 2), 'destination': (2, 2), 'passengers': []}
+    for entity in rider, taxi, MultiTaxiEnvState([taxi], [rider]):
+        for name in vars(entity).keys() - {'heading', 'n_steps', 'color'}:
+            changed = copy(entity)
+            setattr(changed, name, values.get(name, 'changed'))
+            assert changed != entity and hash(changed) != hash(entity), name
+            assert copy(changed) == deepcopy(changed) == changed, name
+
+
+def test_comparison_with_another_type():
+    env = multi_taxi_v0.parallel_env()
+    env.reset()
+    s = env.state()
+    for value in s, s.taxis[0], s.passengers[0], FuelStation((0, 0), FuelType.FUEL):
+        assert value != None  # noqa: E711
+
+
+def test_replaced_taxi_is_observed():
+    env = multi_taxi_v0.parallel_env()
+    env.reset()
+    s = env.state()
+    location = (s.taxis[0].location[0], s.taxis[0].location[1] + 1)
+    s.taxis[0] = copy(s.taxis[0])
+    s.taxis[0].location = location
+    env.unwrapped.set_state(s)
+    assert tuple(env.unwrapped.observe_all()['taxi_0'][:2]) == location
 
 
 @pytest.mark.parametrize('engine_on, fuel, action, heading, location', [

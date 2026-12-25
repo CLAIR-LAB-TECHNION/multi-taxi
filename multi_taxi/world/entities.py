@@ -11,15 +11,16 @@ class Taxi:
     The object representation of a taxi
     """
 
-    def __init__(self, id_, location, max_capacity, fuel, max_fuel, fuel_type, n_steps, max_steps, passengers=None,
-                 can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value):
+    def __init__(self, id_, location, max_capacity, fuel, max_fuel, fuel_type, remaining_steps, max_steps,
+                 passengers=None, can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value,
+                 n_steps=0):
         self.id = id_
         self.location = tuple(location)  # assert tuple type for immutability
         self.max_capacity = max_capacity
         self.fuel = fuel
         self.max_fuel = max_fuel
         self.fuel_type = fuel_type
-        self.n_steps = n_steps
+        self.remaining_steps = remaining_steps
         self.max_steps = max_steps
 
         if passengers is None:
@@ -33,6 +34,9 @@ class Taxi:
 
         # display-only direction of the last move attempt, excluded from equality, hashing and the text status
         self.heading = heading
+
+        # steps taken, only for the text status of a taxi without a limit, excluded from equality and hashing
+        self.n_steps = n_steps
 
         # set taxi color for rendering
         self.color = COLORS[self.id % len(COLORS)]
@@ -69,7 +73,7 @@ class Taxi:
         elif direction == Action.WEST.value:
             col -= 1
         else:
-            raise NotImplemented(f'unsupported direction {direction.value}')
+            raise ValueError(f'unsupported direction {direction!r}')
 
         new_loc = (row, col)
 
@@ -95,7 +99,7 @@ class Taxi:
 
     @property
     def out_of_time(self):
-        return self.n_steps >= self.max_steps
+        return self.remaining_steps <= 0
 
     @property
     def capacity(self):
@@ -115,8 +119,8 @@ class Taxi:
         self.fuel = min(self.max_fuel, self.fuel + fill)
 
     @classmethod
-    def from_lists(cls, ids, locations, capacities, fuels, max_fuels, fuel_types, taxi_n_steps, taxi_max_steps,
-                   taxi_passengers, taxis_can_collide, taxis_collided, engines_on, headings=None):
+    def from_lists(cls, ids, locations, capacities, fuels, max_fuels, fuel_types, taxi_remaining_steps,
+                   taxi_max_steps, taxi_passengers, taxis_can_collide, taxis_collided, engines_on, headings=None):
         taxis = []
         for i in range(len(ids)):
             id_ = ids[i]
@@ -125,7 +129,7 @@ class Taxi:
             fuel = fuels[i]
             max_fuel = max_fuels[i]
             fuel_type = fuel_types[i]
-            n_steps = taxi_n_steps[i]
+            remaining_steps = taxi_remaining_steps[i]
             max_steps = taxi_max_steps[i]
             passengers = taxi_passengers[i]
             can_collide = taxis_can_collide[i]
@@ -133,8 +137,8 @@ class Taxi:
             engine_on = engines_on[i]
             heading = Action.NORTH.value if headings is None else headings[i]
 
-            taxis.append(cls(id_, location, capacity, fuel, max_fuel, fuel_type, n_steps, max_steps, passengers,
-                             can_collide, collided, engine_on, heading))
+            taxis.append(cls(id_, location, capacity, fuel, max_fuel, fuel_type, remaining_steps, max_steps,
+                             passengers, can_collide, collided, engine_on, heading))
 
         return taxis
 
@@ -143,62 +147,33 @@ class Taxi:
 
     def __str__(self):
         fuel_str = f'{self.fuel}/{self.max_fuel}' if self.max_fuel != float('inf') else f'{self.fuel}'
-        step_str = f'{self.n_steps}/{self.max_steps}' if self.max_steps != float('inf') else f'{self.n_steps}'
+        step_str = (f'{self.max_steps - self.remaining_steps}/{self.max_steps}' if self.max_steps != float('inf')
+                    else f'{self.n_steps}')
 
         return (f'Taxi{self.id}-{self.color.upper()}: Fuel: {fuel_str}, Location: {self.location}, '
                 f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Step: {step_str}')
 
+    def _fields(self):
+        # the fields used for equating, copying and hashing, in the order of __init__. the order of riders has no effect
+        return (self.id, self.location, self.max_capacity, self.fuel, self.max_fuel, self.fuel_type,
+                self.remaining_steps, self.max_steps, frozenset(self.passengers), self.can_collide, self.collided,
+                self.engine_on)
+
     def __copy__(self):
-        return self.__class__(self.id,
-                              self.location,
-                              self.max_capacity,
-                              self.fuel,
-                              self.max_fuel,
-                              self.fuel_type,
-                              self.n_steps,
-                              self.max_steps,
-                              copy(self.passengers),
-                              self.can_collide,
-                              self.collided,
-                              self.engine_on,
-                              self.heading)
+        return self.__class__(*self._fields(), self.heading, self.n_steps)
 
     def __deepcopy__(self, memodict={}):
-        copy_ = self.__class__(self.id,
-                               self.location,
-                               self.max_capacity,
-                               self.fuel,
-                               self.max_fuel,
-                               self.fuel_type,
-                               self.n_steps,
-                               self.max_steps,
-                               deepcopy(self.passengers, memodict),
-                               self.can_collide,
-                               self.collided,
-                               self.engine_on,
-                               self.heading)
+        copy_ = self.__copy__()
         memodict[id(self)] = copy_
+        copy_.passengers = [deepcopy(p, memodict) for p in self.passengers]
 
         return copy_
 
     def __hash__(self):
-        return hash((self.id, self.location, self.capacity, self.fuel, self.max_fuel, self.fuel_type, self.n_steps,
-                     self.max_steps, tuple(sorted(self.passengers, key=lambda p: p.id)), self.can_collide,
-                     self.collided, self.engine_on))
+        return hash(self._fields())
 
     def __eq__(self, other):
-        return (self.id == other.id and
-                self.location == other.location and
-                self.capacity == other.capacity and
-                self.fuel == other.fuel and
-                self.max_fuel == other.max_fuel and
-                self.fuel_type == other.fuel_type and
-                self.n_steps == other.n_steps and
-                self.max_steps == other.max_steps and
-                sorted(self.passengers, key=lambda p: p.id) == sorted(other.passengers, key=lambda p: p.id) and
-                self.can_collide == other.can_collide and
-                self.collided == other.collided and
-                self.engine_on == other.engine_on)
+        return isinstance(other, Taxi) and self._fields() == other._fields()
 
 
 class Passenger:
@@ -248,18 +223,17 @@ class Passenger:
 
         return f'Passenger{self.id}-{self.color.upper()}: Location: {cur_loc}, Destination: {dest_loc}'
 
+    def _fields(self):
+        return self.id, self.location, self.destination, self.carrying_taxi
+
     def __hash__(self):
-        return hash((self.id, self.location, self.destination, self.carrying_taxi))
+        return hash(self._fields())
 
     def __eq__(self, other):
-        return (self.id == other.id and self.location == other.location and self.destination == other.destination and
-                self.carrying_taxi == other.carrying_taxi)
+        return isinstance(other, Passenger) and self._fields() == other._fields()
 
     def __copy__(self):
-        return self.__class__(self.id,
-                              self.location,
-                              self.destination,
-                              self.carrying_taxi)
+        return self.__class__(*self._fields())
 
     def __deepcopy__(self, memodict={}):
         copy_ = copy(self)

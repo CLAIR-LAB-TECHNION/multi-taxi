@@ -267,6 +267,8 @@ class MultiTaxiEnv(ParallelEnv):
                                 }.
                                 see `multi_taxi.utils.types.Action` for available actions. see
                                 `multi_taxi.utils.stochastic_actions` for more details.
+                                raises a `ValueError` for actions the taxi does not have. in a dictionary given for all
+                                taxis, an intended action applies to the taxis that have it. at least one must.
             observation_type: determines the type of observations received for the taxi. There are three types of
                               observations:
                                   SYMBOLIC - A vector of symbolic values
@@ -441,6 +443,16 @@ class MultiTaxiEnv(ParallelEnv):
         self.__action_index_to_name = self.__get_action_space_disambiguation()
         self.__action_name_to_index = {taxi: {name: idx for idx, name in self.__action_index_to_name[taxi].items()}
                                        for taxi in self.__action_index_to_name}  # flip index-name to name-index pairs
+
+        # check that the stochastic actions are actions of their taxi
+        all_names = set().union(*self.__action_name_to_index.values())
+        for taxi, names in self.__action_name_to_index.items():
+            for action, outcomes in self.stochastic_action_function[taxi].probs_dict.items():
+                if not isinstance(stochastic_actions, list) and action in all_names - names.keys():
+                    continue  # applies only to other taxis
+                if unknown := {action, *outcomes} - names.keys():
+                    raise ValueError(f'bad stochastic actions for {taxi}: it does not have {unknown}')
+
         self.__action_spaces = {taxi: spaces.Discrete(len(names))
                                 for taxi, names in self.__action_index_to_name.items()}
 
@@ -448,6 +460,11 @@ class MultiTaxiEnv(ParallelEnv):
         self.__state = None
 
     def reset(self, seed=None, options=None):
+        """
+        `options` can hold `taxi_locations`, `passenger_locations` and `passenger_destinations`, each a list of
+        (row, col) tuples for the first taxis or passengers. these are used as given, even if the `distinct_*` and
+        `allow_*_on_reset` arguments forbid them. all other locations are random and follow those arguments.
+        """
         # set seed if given
         if seed is not None:
             self.seed(seed)
@@ -456,8 +473,10 @@ class MultiTaxiEnv(ParallelEnv):
         self.agents = self.possible_agents.copy()
 
         # initialize a random state
-        taxis = self.__random_taxis()
-        passengers = self.__random_passengers()
+        options = options or {}
+        taxis = self.__random_taxis(options.get('taxi_locations', []))
+        passengers = self.__random_passengers(options.get('passenger_locations', []),
+                                              options.get('passenger_destinations', []))
         self.__state = MultiTaxiEnvState(taxis, passengers)
 
         # get all observations
@@ -745,7 +764,15 @@ class MultiTaxiEnv(ParallelEnv):
 
         return value
 
-    def __random_taxis(self):
+    @staticmethod
+    def __place_fixed_locations(locations, fixed_locations, distinct):
+        for i, loc in zip(range(len(locations)), fixed_locations):
+            for j in range(i + 1, len(locations)):
+                if distinct and tuple(locations[j]) == loc:
+                    locations[j] = locations[i]  # swap, so that the random locations stay distinct
+            locations[i] = loc
+
+    def __random_taxis(self, fixed_locations):
         # sample initial taxi locations
         start_locations = self.domain_map.sample_free_locations(self.num_taxis,
                                                                 distinct=self.sample_locations_distinctly,
@@ -753,9 +780,12 @@ class MultiTaxiEnv(ParallelEnv):
 
         # check for collisions on initial locations if not sampled discretely and collisions are not allowed
         if not self.sample_locations_distinctly and not self.allow_collided_taxis_on_reset:
-            start_locations = self.__fix_colliding_taxis(start_locations)
-            collided_list = [False] * self.num_taxis
-        else:
+            start_locations = self.__fix_colliding_taxis(start_locations, fixed_locations)
+
+        self.__place_fixed_locations(start_locations, fixed_locations, self.sample_locations_distinctly)
+
+        collided_list = [False] * self.num_taxis
+        if self.allow_collided_taxis_on_reset:
             # collisions can occur on reset. check for any location overlaps between taxis that can collide
             can_collide = list(self.can_collide.values())
             collided_list = [any(loc1 == loc2 and i != j and can_collide[i] and can_collide[j]
@@ -768,7 +798,7 @@ class MultiTaxiEnv(ParallelEnv):
                                 list(self.max_fuel.values()),  # all taxis start with max fuel
                                 list(self.max_fuel.values()),
                                 list(self.fuel_type.values()),
-                                [0] * self.num_taxis,  # all taxis start at step 0
+                                list(self.max_steps.values()),  # all taxis start with max steps
                                 list(self.max_steps.values()),
                                 [None] * self.num_taxis,  # no taxi is carrying a passenger
                                 list(self.can_collide.values()),
@@ -779,18 +809,20 @@ class MultiTaxiEnv(ParallelEnv):
 
         return taxis
 
-    def __fix_colliding_taxis(self, start_locations):
+    def __fix_colliding_taxis(self, start_locations, fixed_locations):
         colliding_taxis = [i for i, can_collide in enumerate(self.can_collide.values()) if can_collide]
         if len(colliding_taxis) > 1:
             colliding_taxis_start_locations = self.domain_map.sample_free_locations(len(colliding_taxis),
                                                                                     distinct=True,
                                                                                     rng=self._np_random)
+            fixed_colliding = [fixed_locations[i] for i in colliding_taxis if i < len(fixed_locations)]
+            self.__place_fixed_locations(colliding_taxis_start_locations, fixed_colliding, distinct=True)
             for i, loc in zip(colliding_taxis, colliding_taxis_start_locations):
                 start_locations[i] = loc
 
         return start_locations
 
-    def __random_passengers(self):
+    def __random_passengers(self, fixed_locations, fixed_destinations):
         # sample passenger initial locations and dropoff destinations
         start_locations = self.domain_map.sample_free_locations(self.num_passengers,
                                                                 distinct=self.distinct_passenger_initial_pickups,
@@ -807,8 +839,17 @@ class MultiTaxiEnv(ParallelEnv):
             if not self.allow_arrived_passengers_on_reset:
                 start_locations, dest_locations = self.__fix_passenger_at_destination(start_locations, dest_locations)
 
-        return Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
-                                   [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
+        self.__place_fixed_locations(start_locations, fixed_locations, self.distinct_passenger_initial_pickups)
+        self.__place_fixed_locations(dest_locations, fixed_destinations, self.distinct_passenger_dropoffs)
+
+        passengers = Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
+                                         [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
+
+        # draw again if a random location left a passenger at its destination
+        num_fixed = min(len(fixed_locations), len(fixed_destinations))
+        if not self.allow_arrived_passengers_on_reset and any(p.arrived for p in passengers[num_fixed:]):
+            return self.__random_passengers(fixed_locations, fixed_destinations)
+        return passengers
 
     def __fix_passenger_at_destination(self, start_locations, dest_locations):
         """Resample destinations until no passenger starts at its own destination.
@@ -840,8 +881,9 @@ class MultiTaxiEnv(ParallelEnv):
         infos = {taxi_name: {'events': []} for taxi_name in joint_action}
 
         # do step within new state
+        taxis = new_state.taxi_by_name
         for taxi_name, action in joint_action.items():
-            taxi = new_state.taxi_by_name[taxi_name]
+            taxi = taxis[taxi_name]
 
             # check if taxi can step at all
             if self.__taxi_is_dead(taxi):
@@ -852,6 +894,7 @@ class MultiTaxiEnv(ParallelEnv):
             # step will execute
             infos[taxi.name]['dead'] = False
             self.__add_reward(taxi.name, infos, rewards, Event.STEP)
+            taxi.remaining_steps -= 1
             taxi.n_steps += 1
 
             # switch on actions
@@ -890,8 +933,8 @@ class MultiTaxiEnv(ParallelEnv):
 
         # drop all passengers of dead taxis if configured to do so
         for taxi_name in joint_action:
-            if self.passenger_fumble[taxi_name] and self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]):
-                taxi = new_state.taxi_by_name[taxi_name]
+            if self.passenger_fumble[taxi_name] and self.__taxi_is_dead(taxis[taxi_name]):
+                taxi = taxis[taxi_name]
                 taxi.drop_all()
 
         if self.objective_achieved(new_state):
@@ -904,7 +947,7 @@ class MultiTaxiEnv(ParallelEnv):
         # set dones
         env_done = self.env_done(new_state)
         if self.clear_dead_taxis and not env_done:  # set done for all dead taxis
-            dones = {taxi_name: self.__taxi_is_dead(new_state.taxi_by_name[taxi_name]) for taxi_name in joint_action}
+            dones = {taxi_name: self.__taxi_is_dead(taxis[taxi_name]) for taxi_name in joint_action}
         else:  # set done for all taxis when episode is complete
             dones = {taxi_name: env_done for taxi_name in joint_action}
 
@@ -915,6 +958,7 @@ class MultiTaxiEnv(ParallelEnv):
     def __check_collisions(self, old_state, new_state, infos, rewards):
         # iterate every pair of taxis that can collide and were not cleared on an earlier step
         live_agents = self.__live_agents(old_state)
+        old_taxis = old_state.taxi_by_name
         collidable_taxis = [t for t in new_state.taxis if t.can_collide and t.name in live_agents]
         for i, taxi1 in enumerate(collidable_taxis):
             for taxi2 in collidable_taxis[i + 1:]:
@@ -929,8 +973,8 @@ class MultiTaxiEnv(ParallelEnv):
                     collision = True
                 else:
                     # check for position swap
-                    old_loc1 = old_state.taxi_by_name[taxi1.name].location
-                    old_loc2 = old_state.taxi_by_name[taxi2.name].location
+                    old_loc1 = old_taxis[taxi1.name].location
+                    old_loc2 = old_taxis[taxi2.name].location
                     if old_loc1 == taxi2.location and old_loc2 == taxi1.location:
                         collision = True
 
@@ -1160,8 +1204,9 @@ class MultiTaxiEnv(ParallelEnv):
         return taxi.collided or self.__taxi_stuck_without_fuel(taxi) or taxi.out_of_time
 
     def __live_agents(self, state):
+        taxis = state.taxi_by_name
         return [name for name in self.possible_agents
-                if not (self.clear_dead_taxis and self.__taxi_is_dead(state.taxi_by_name[name]))]
+                if not (self.clear_dead_taxis and self.__taxi_is_dead(taxis[name]))]
 
     def __dead_taxi_names(self):
         return {taxi.name for taxi in self.__state.taxis if self.__taxi_is_dead(taxi)}
@@ -1360,24 +1405,25 @@ class MultiTaxiEnv(ParallelEnv):
                      if agent in self.__observation_renderers}
         frames = {renderer: renderer.draw(self.__state, self.__dead_taxi_names()) for renderer in renderers}
 
-        return {agent: self.__observe(agent, frames) for agent in self.agents}
+        taxis = self.__state.taxi_by_name
+        return {agent: self.__observe(taxis[agent], frames) for agent in self.agents}
 
-    def __observe(self, agent, frames):
-        obs_type = self.observation_type[agent]
+    def __observe(self, taxi, frames):
+        obs_type = self.observation_type[taxi.name]
         if obs_type == ObservationType.SYMBOLIC:
-            return self.__symbolic_observe(agent)
+            return self.__symbolic_observe(taxi)
         elif obs_type == ObservationType.IMAGE:
-            return self.__image_observe(agent, frames)
+            return self.__image_observe(taxi, frames)
         elif obs_type == ObservationType.MIXED:
             return {
-                ObservationType.SYMBOLIC.value: self.__symbolic_observe(agent),
-                ObservationType.IMAGE.value: self.__image_observe(agent, frames)
+                ObservationType.SYMBOLIC.value: self.__symbolic_observe(taxi),
+                ObservationType.IMAGE.value: self.__image_observe(taxi, frames)
             }
         else:
             raise NotImplementedError(f'unsupported observation type {obs_type}')
 
-    def __symbolic_observe(self, taxi_name):
-        cur_taxi = self.__state.taxi_by_name[taxi_name]
+    def __symbolic_observe(self, cur_taxi):
+        taxi_name = cur_taxi.name
         obs = list(cur_taxi.location)
 
         # fuel info
@@ -1386,7 +1432,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         # remaining steps info
         if not self.infinite_steps[taxi_name]:
-            obs.append(cur_taxi.max_steps - cur_taxi.n_steps)
+            obs.append(cur_taxi.remaining_steps)
 
         # engine control
         if self.has_engine_control[taxi_name]:
@@ -1410,7 +1456,7 @@ class MultiTaxiEnv(ParallelEnv):
 
                 # remaining steps info
                 if not self.infinite_steps[other_taxi.name]:
-                    obs.append(other_taxi.max_steps - other_taxi.n_steps)
+                    obs.append(other_taxi.remaining_steps)
 
                 # engine control
                 if self.has_engine_control[other_taxi.name]:
@@ -1445,15 +1491,14 @@ class MultiTaxiEnv(ParallelEnv):
 
         return np.array(obs)
 
-    def __image_observe(self, taxi_name, frames):
-        renderer, taxi_fov = self.__observation_renderers[taxi_name], self.field_of_view[taxi_name]
+    def __image_observe(self, taxi, frames):
+        renderer, taxi_fov = self.__observation_renderers[taxi.name], self.field_of_view[taxi.name]
 
         if taxi_fov is None:  # use entire map
             return frames[renderer].copy()
 
         # given FOV, crop out FOV square window
-        taxi_loc = self.__state.taxi_by_name[taxi_name].location
-        return renderer.window(frames[renderer], taxi_loc, taxi_fov)
+        return renderer.window(frames[renderer], taxi.location, taxi_fov)
 
     ####################################
     # End Observation Getter Functions #

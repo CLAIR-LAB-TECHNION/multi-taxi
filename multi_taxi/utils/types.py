@@ -1,4 +1,4 @@
-from enum import Enum, auto
+from enum import Enum, StrEnum, auto
 
 
 class FuelType(Enum):
@@ -67,7 +67,7 @@ class Event(Enum):
     OBJECTIVE = auto()  # environment objective has been achieved
 
 
-class Action(Enum):
+class Action(StrEnum):
     SOUTH = 'south'
     NORTH = 'north'
     EAST = 'east'
