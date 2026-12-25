@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import gymnasium
 from pettingzoo.utils.wrappers import BaseParallelWrapper
 
@@ -9,7 +11,7 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
     """
     # gym API class variables
     reward_range = (-float("inf"), float("inf"))
-    spec = None
+    _spec = None
 
     def __init__(self, env):
         super().__init__(env)
@@ -24,20 +26,29 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
     def render_mode(self):
         return self.env.unwrapped.render_mode
 
-    @property
-    def np_random(self):
-        return self.unwrapped._np_random
+    @cached_property
+    def unwrapped(self):  # this API directly around the environment below all wrappers
+        return self if self.env is self.env.unwrapped else type(self)(self.env.unwrapped)
 
     @property
-    def np_random_seed(self):
-        return self.unwrapped._np_random_seed
+    def spec(self):
+        return self.unwrapped._spec
 
-    def reset(self, **kwargs):
-        # get pettingzoo specific reset arguments
-        seed = kwargs.pop('seed', None)  # random seed (also common in gym)
+    @spec.setter
+    def spec(self, spec):  # `gymnasium.make` sets it on the unwrapped environment
+        self.unwrapped._spec = spec
 
+    @property
+    def _np_random(self):
+        return self.env.unwrapped._np_random
+
+    @property
+    def _np_random_seed(self):
+        return self.env.unwrapped._np_random_seed
+
+    def reset(self, seed=None, options=None):
         # run `reset` as usual.
-        obs, infos = self.env.reset(seed=seed, options=kwargs or None)
+        obs, infos = self.env.reset(seed=seed, options=options)
 
         # return the single entry value as is.
         # no need for the key (only one agent)
@@ -65,27 +76,8 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
 
 
 class SingleTaxiWrapper(SingleAgentParallelEnvToGymWrapper):
-    def __init__(self, env):
-        super().__init__(env)
-
-        # override environment extra APIs
-
-        # rename original functions
-        self.unwrapped.state_action_transitions_ = self.unwrapped.state_action_transitions
-        self.unwrapped.observe_all_ = self.unwrapped.observe_all
-        self.unwrapped.get_observation_meanings_ = self.unwrapped.get_observation_meanings
-        self.unwrapped.get_action_meanings_ = self.unwrapped.get_action_meanings
-        self.unwrapped.get_action_map_ = self.unwrapped.get_action_map
-
-        # set original name to wrapper overrides
-        self.unwrapped.state_action_transitions = self.__state_action_transitions
-        self.unwrapped.observe_all = self.__observe_all
-        self.unwrapped.get_observation_meanings = self.__get_observation_meanings
-        self.unwrapped.get_action_meanings = self.__get_action_meanings
-        self.unwrapped.get_action_map = self.__get_action_map
-
-    def __state_action_transitions(self, state, action):
-        transitions = self.unwrapped.state_action_transitions_(state, {self.possible_agents[0]: action})
+    def state_action_transitions(self, state, action):
+        transitions = self.env.state_action_transitions(state, {self.possible_agents[0]: action})
         single_agent_transitions = []
         for res in transitions:
             new_state, rewards, terms, truncs, infos, prob = res
@@ -100,14 +92,14 @@ class SingleTaxiWrapper(SingleAgentParallelEnvToGymWrapper):
 
         return single_agent_transitions
 
-    def __observe_all(self):
-        return next(iter(self.unwrapped.observe_all_().values()))
+    def observe_all(self):
+        return next(iter(self.env.observe_all().values()))
 
-    def __get_observation_meanings(self):
-        return self.unwrapped.get_observation_meanings_(self.possible_agents[0])
+    def get_observation_meanings(self):
+        return self.env.get_observation_meanings(self.possible_agents[0])
 
-    def __get_action_meanings(self):
-        return self.unwrapped.get_action_meanings_(self.possible_agents[0])
+    def get_action_meanings(self):
+        return self.env.get_action_meanings(self.possible_agents[0])
 
-    def __get_action_map(self):
-        return self.unwrapped.get_action_map_(self.possible_agents[0])
+    def get_action_map(self):
+        return self.env.get_action_map(self.possible_agents[0])
