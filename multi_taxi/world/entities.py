@@ -73,7 +73,7 @@ class Taxi:
         elif direction == Action.WEST.value:
             col -= 1
         else:
-            raise NotImplemented(f'unsupported direction {direction.value}')
+            raise ValueError(f'unsupported direction {direction!r}')
 
         new_loc = (row, col)
 
