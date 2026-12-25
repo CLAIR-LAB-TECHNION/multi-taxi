@@ -140,6 +140,19 @@ def test_triple_collision():
 
     taxis = env.state().taxis
     assert all(taxi.collided for taxi in taxis)
+    assert [env.infos[a]['collided_with'] for a in env.possible_agents] == [[2], [2], [0, 1]]
+
+
+def test_collided_with_lists_every_partner():
+    env = multi_taxi_v0.parallel_env(num_taxis=4, can_collide=True)
+    env.reset(options={'taxi_locations': [(0, 0), (2, 0), (1, 1), (3, 0)]})
+    actions = {'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 3, 'taxi_3': 1}
+
+    infos = env.step(actions)[-1]  # the first three meet in one cell
+    assert [infos[a].get('collided_with') for a in env.possible_agents] == [[1, 2], [0, 2], [0, 1], None]
+
+    infos = env.step(actions)[-1]  # taxi_3 drives into their wrecks
+    assert [infos[a]['collided_with'] for a in env.possible_agents] == [[3], [3], [3], [0, 1, 2]]
 
 
 def test_non_collider():
