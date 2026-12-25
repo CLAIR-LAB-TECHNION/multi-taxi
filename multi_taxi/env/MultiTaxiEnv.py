@@ -448,6 +448,10 @@ class MultiTaxiEnv(ParallelEnv):
         self.__state = None
 
     def reset(self, seed=None, options=None):
+        """
+        `options` can hold `taxi_locations`, `passenger_locations` and `passenger_destinations`, each a list of
+        (row, col) tuples for the first taxis or passengers. all other locations are random.
+        """
         # set seed if given
         if seed is not None:
             self.seed(seed)
@@ -456,8 +460,10 @@ class MultiTaxiEnv(ParallelEnv):
         self.agents = self.possible_agents.copy()
 
         # initialize a random state
-        taxis = self.__random_taxis()
-        passengers = self.__random_passengers()
+        options = options or {}
+        taxis = self.__random_taxis(options.get('taxi_locations', []))
+        passengers = self.__random_passengers(options.get('passenger_locations', []),
+                                              options.get('passenger_destinations', []))
         self.__state = MultiTaxiEnvState(taxis, passengers)
 
         # get all observations
@@ -745,7 +751,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         return value
 
-    def __random_taxis(self):
+    def __random_taxis(self, fixed_locations):
         # sample initial taxi locations
         start_locations = self.domain_map.sample_free_locations(self.num_taxis,
                                                                 distinct=self.sample_locations_distinctly,
@@ -754,8 +760,12 @@ class MultiTaxiEnv(ParallelEnv):
         # check for collisions on initial locations if not sampled discretely and collisions are not allowed
         if not self.sample_locations_distinctly and not self.allow_collided_taxis_on_reset:
             start_locations = self.__fix_colliding_taxis(start_locations)
-            collided_list = [False] * self.num_taxis
-        else:
+
+        for i, loc in zip(range(self.num_taxis), fixed_locations):
+            start_locations[i] = loc
+
+        collided_list = [False] * self.num_taxis
+        if self.allow_collided_taxis_on_reset:
             # collisions can occur on reset. check for any location overlaps between taxis that can collide
             can_collide = list(self.can_collide.values())
             collided_list = [any(np.all(loc1 == loc2) and i != j and can_collide[i] and can_collide[j]
@@ -790,7 +800,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         return start_locations
 
-    def __random_passengers(self):
+    def __random_passengers(self, fixed_locations, fixed_destinations):
         # sample passenger initial locations and dropoff destinations
         start_locations = self.domain_map.sample_free_locations(self.num_passengers,
                                                                 distinct=self.distinct_passenger_initial_pickups,
@@ -807,8 +817,19 @@ class MultiTaxiEnv(ParallelEnv):
             if not self.allow_arrived_passengers_on_reset:
                 start_locations, dest_locations = self.__fix_passenger_at_destination(start_locations, dest_locations)
 
-        return Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
-                                   [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
+        for i, loc in zip(range(self.num_passengers), fixed_locations):
+            start_locations[i] = loc
+        for i, loc in zip(range(self.num_passengers), fixed_destinations):
+            dest_locations[i] = loc
+
+        passengers = Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
+                                         [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
+
+        # draw again if a random location left a passenger at its destination
+        num_fixed = min(len(fixed_locations), len(fixed_destinations))
+        if not self.allow_arrived_passengers_on_reset and any(p.arrived for p in passengers[num_fixed:]):
+            return self.__random_passengers(fixed_locations, fixed_destinations)
+        return passengers
 
     def __fix_passenger_at_destination(self, start_locations, dest_locations):
         """Resample destinations until no passenger starts at its own destination.
