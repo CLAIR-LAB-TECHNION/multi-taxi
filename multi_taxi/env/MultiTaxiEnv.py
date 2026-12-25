@@ -751,6 +751,14 @@ class MultiTaxiEnv(ParallelEnv):
 
         return value
 
+    @staticmethod
+    def __place_fixed_locations(locations, fixed_locations, distinct):
+        for i, loc in zip(range(len(locations)), fixed_locations):
+            for j in range(i + 1, len(locations)):
+                if distinct and tuple(locations[j]) == loc:
+                    locations[j] = locations[i]  # swap, so that the random locations stay distinct
+            locations[i] = loc
+
     def __random_taxis(self, fixed_locations):
         # sample initial taxi locations
         start_locations = self.domain_map.sample_free_locations(self.num_taxis,
@@ -761,8 +769,7 @@ class MultiTaxiEnv(ParallelEnv):
         if not self.sample_locations_distinctly and not self.allow_collided_taxis_on_reset:
             start_locations = self.__fix_colliding_taxis(start_locations)
 
-        for i, loc in zip(range(self.num_taxis), fixed_locations):
-            start_locations[i] = loc
+        self.__place_fixed_locations(start_locations, fixed_locations, self.sample_locations_distinctly)
 
         collided_list = [False] * self.num_taxis
         if self.allow_collided_taxis_on_reset:
@@ -817,10 +824,8 @@ class MultiTaxiEnv(ParallelEnv):
             if not self.allow_arrived_passengers_on_reset:
                 start_locations, dest_locations = self.__fix_passenger_at_destination(start_locations, dest_locations)
 
-        for i, loc in zip(range(self.num_passengers), fixed_locations):
-            start_locations[i] = loc
-        for i, loc in zip(range(self.num_passengers), fixed_destinations):
-            dest_locations[i] = loc
+        self.__place_fixed_locations(start_locations, fixed_locations, self.distinct_passenger_initial_pickups)
+        self.__place_fixed_locations(dest_locations, fixed_destinations, self.distinct_passenger_dropoffs)
 
         passengers = Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
                                          [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
