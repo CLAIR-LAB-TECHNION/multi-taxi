@@ -1,15 +1,15 @@
-from copy import copy, deepcopy
-
 from ..utils.types import Action
+from ..utils.value_object import ValueObject
 
 PASSENGER_NOT_IN_TAXI = -1
 COLORS = ['yellow', 'red', 'white', 'green', 'cyan', 'blue', 'magenta']
 
 
-class Taxi:
+class Taxi(ValueObject):
     """
     The object representation of a taxi
     """
+    _special = ('n_steps', 'passengers', 'heading')
 
     def __init__(self, id_, location, max_capacity, fuel, max_fuel, fuel_type, n_steps, max_steps, passengers=None,
                  can_collide=False, collided=False, engine_on=True, heading=Action.NORTH.value):
@@ -148,60 +148,13 @@ class Taxi:
         return (f'Taxi{self.id}-{self.color.upper()}: Fuel: {fuel_str}, Location: {self.location}, '
                 f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Step: {step_str}')
 
-    def __copy__(self):
-        return self.__class__(self.id,
-                              self.location,
-                              self.max_capacity,
-                              self.fuel,
-                              self.max_fuel,
-                              self.fuel_type,
-                              self.n_steps,
-                              self.max_steps,
-                              copy(self.passengers),
-                              self.can_collide,
-                              self.collided,
-                              self.engine_on,
-                              self.heading)
+    def _value(self):
+        n_steps = None if self.max_steps == float('inf') else self.n_steps  # has no effect without a step limit
 
-    def __deepcopy__(self, memodict={}):
-        copy_ = self.__class__(self.id,
-                               self.location,
-                               self.max_capacity,
-                               self.fuel,
-                               self.max_fuel,
-                               self.fuel_type,
-                               self.n_steps,
-                               self.max_steps,
-                               deepcopy(self.passengers, memodict),
-                               self.can_collide,
-                               self.collided,
-                               self.engine_on,
-                               self.heading)
-        memodict[id(self)] = copy_
-
-        return copy_
-
-    def __hash__(self):
-        return hash((self.id, self.location, self.capacity, self.fuel, self.max_fuel, self.fuel_type, self.n_steps,
-                     self.max_steps, tuple(sorted(self.passengers, key=lambda p: p.id)), self.can_collide,
-                     self.collided, self.engine_on))
-
-    def __eq__(self, other):
-        return (self.id == other.id and
-                self.location == other.location and
-                self.capacity == other.capacity and
-                self.fuel == other.fuel and
-                self.max_fuel == other.max_fuel and
-                self.fuel_type == other.fuel_type and
-                self.n_steps == other.n_steps and
-                self.max_steps == other.max_steps and
-                sorted(self.passengers, key=lambda p: p.id) == sorted(other.passengers, key=lambda p: p.id) and
-                self.can_collide == other.can_collide and
-                self.collided == other.collided and
-                self.engine_on == other.engine_on)
+        return self._plain_fields(self), n_steps, frozenset(self.passengers)
 
 
-class Passenger:
+class Passenger(ValueObject):
     def __init__(self, id_, location, destination, carrying_taxi=PASSENGER_NOT_IN_TAXI):
         self.id = id_
         self.location = tuple(location)  # assert tuple type for immutability
@@ -247,22 +200,3 @@ class Passenger:
             dest_loc = f'Arrived! {dest_loc}'
 
         return f'Passenger{self.id}-{self.color.upper()}: Location: {cur_loc}, Destination: {dest_loc}'
-
-    def __hash__(self):
-        return hash((self.id, self.location, self.destination, self.carrying_taxi))
-
-    def __eq__(self, other):
-        return (self.id == other.id and self.location == other.location and self.destination == other.destination and
-                self.carrying_taxi == other.carrying_taxi)
-
-    def __copy__(self):
-        return self.__class__(self.id,
-                              self.location,
-                              self.destination,
-                              self.carrying_taxi)
-
-    def __deepcopy__(self, memodict={}):
-        copy_ = copy(self)
-        memodict[id(self)] = copy_
-
-        return copy_
