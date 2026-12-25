@@ -758,7 +758,7 @@ class MultiTaxiEnv(ParallelEnv):
         else:
             # collisions can occur on reset. check for any location overlaps between taxis that can collide
             can_collide = list(self.can_collide.values())
-            collided_list = [any(np.all(loc1 == loc2) and i != j and can_collide[i] and can_collide[j]
+            collided_list = [any(loc1 == loc2 and i != j and can_collide[i] and can_collide[j]
                                  for j, loc2 in enumerate(start_locations))
                              for i, loc1 in enumerate(start_locations)]
 
@@ -815,14 +815,14 @@ class MultiTaxiEnv(ParallelEnv):
 
         Distinct destinations are resampled together. Otherwise only those of passengers at their destination are.
         """
-        at_dest = np.all(start_locations == dest_locations, axis=1)
-        while at_dest.any():
+        while at_dest := [i for i, loc in enumerate(start_locations) if loc == dest_locations[i]]:
             if self.distinct_passenger_dropoffs:
                 dest_locations = self.domain_map.sample_free_locations(self.num_passengers, rng=self._np_random)
             else:
-                dest_locations[at_dest] = self.domain_map.sample_free_locations(at_dest.sum(), distinct=False,
-                                                                                rng=self._np_random)
-            at_dest = np.all(start_locations == dest_locations, axis=1)
+                new_locations = self.domain_map.sample_free_locations(len(at_dest), distinct=False,
+                                                                      rng=self._np_random)
+                for i, loc in zip(at_dest, new_locations):
+                    dest_locations[i] = loc
 
         return start_locations, dest_locations
 
@@ -1519,9 +1519,9 @@ class MultiTaxiEnv(ParallelEnv):
 
         # output passengers pickup and dropoff ordering
         if self.pickup_order:
-            status_str += f'Passenger pickup order: {self.pickup_order}'
+            status_str += f'Passenger pickup order: {self.pickup_order}\n'
         if self.dropoff_order:
-            status_str += f'Passenger dropoff order: {self.dropoff_order}'
+            status_str += f'Passenger dropoff order: {self.dropoff_order}\n'
 
         # output "env done"
         status_str += f'Env done: {self.env_done()}\n'
