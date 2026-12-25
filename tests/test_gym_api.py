@@ -40,11 +40,6 @@ def test_gym_env_np_random():
     env.reset(seed=42)
     assert env.np_random.bit_generator.state == rng_state
 
-    env.np_random = rng = np.random.default_rng(0)
-    rng_state = rng.bit_generator.state
-    env.reset()  # sampling an episode advances the assigned generator
-    assert rng.bit_generator.state != rng_state
-
 
 def test_gym_env_metadata():
     env = single_taxi_v0.gym_env()

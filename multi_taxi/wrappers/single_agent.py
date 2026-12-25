@@ -12,7 +12,7 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
     # gym API class variables
     reward_range = (-float("inf"), float("inf"))
     _spec = None
-    _np_random_seed = -1  # unknown. with `None`, reading `np_random_seed` would replace the generator
+    _np_random_seed = -1  # unknown. with `None`, reading `np_random_seed` would fail
 
     def __init__(self, env):
         super().__init__(env)
@@ -42,10 +42,6 @@ class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
     @property
     def _np_random(self):
         return self.env.unwrapped._np_random
-
-    @_np_random.setter
-    def _np_random(self, np_random):
-        self.env.unwrapped._np_random = np_random
 
     def reset(self, seed=None, options=None):
         # run `reset` as usual.
