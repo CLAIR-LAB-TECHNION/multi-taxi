@@ -136,3 +136,19 @@ def test_pickup_only_picked_up_observation():
     env.unwrapped.set_state(s)
     obs, *_ = env.step({'taxi_0': 0, 'taxi_1': env.unwrapped.get_action_map('taxi_1')['pickup']})
     assert [obs[agent][picked_up] for agent in env.possible_agents] == [1, 1]
+
+
+def test_delivery():
+    env = multi_taxi_v0.parallel_env(num_taxis=2)
+    env.reset(options={'taxi_locations': [(0, 0), (1, 0)], 'passenger_locations': [(1, 0)],
+                       'passenger_destinations': [(2, 0)]})
+    meanings = env.unwrapped.get_observation_meanings('taxi_0')
+    status = [meanings.index('passenger_0_in_taxi_1'), meanings.index('passenger_0_arrived')]
+    actions = env.unwrapped.get_action_map('taxi_1')
+
+    # both taxis see that taxi_1 carries the passenger until the delivery, which ends the episode for both
+    for action, expected in [('pickup', [1, 0]), ('south', [1, 0]), ('dropoff', [0, 1])]:
+        obs, rewards, *_ = env.step({'taxi_0': 0, 'taxi_1': actions[action]})
+        assert [obs[agent][status].tolist() for agent in env.possible_agents] == [expected] * 2
+    assert env.agents == []
+    assert rewards == {'taxi_0': -1, 'taxi_1': 99}  # of the dropoff

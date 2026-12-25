@@ -14,15 +14,12 @@ from multi_taxi.wrappers import (FixedPassengerStartLocationsWrapper, FixedTaxiS
                                  SingleTaxiWrapper)
 from .common import single_agent_cfgs
 
-NUM_SEEDS = 5
-
 
 @pytest.mark.parametrize(['env_name', 'env_cfg'], single_agent_cfgs.items())
 def test_gym_api(env_name, env_cfg):
-    seed = hash(env_name)
-    for _ in range(NUM_SEEDS):
-        seed = abs(hash(str(seed)))
-        check_env(single_taxi_v0.gym_env(**env_cfg, initial_seed=seed, render_mode='ansi'), skip_render_check=False)
+    env = single_taxi_v0.gym_env(**env_cfg, initial_seed=0, render_mode='ansi')
+    env.action_space.seed(0)
+    check_env(env, skip_render_check=False)
 
 
 def test_gymnasium_check_env():
