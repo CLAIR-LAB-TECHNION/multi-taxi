@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from multi_taxi import multi_taxi_v0
@@ -35,3 +36,8 @@ def test_only_collidable_taxis_start_collided():
         taxis = env.state().taxis
         collision = taxis[0].location == taxis[1].location
         assert [t.collided for t in taxis] == [collision, collision, False], seed
+
+
+def test_positional_seed():
+    env = multi_taxi_v0.parallel_env()
+    np.testing.assert_equal(env.reset(42), env.reset(seed=42))

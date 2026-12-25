@@ -41,9 +41,9 @@ class OrderEnforcingParallelWrapper(BaseParallelWrapper):
             EnvLogger.error_state_before_reset()
         return super().state()
 
-    def reset(self, **kwargs):
+    def reset(self, seed=None, options=None):
         self._has_reset = True
-        return super().reset(**kwargs)
+        return super().reset(seed=seed, options=options)
 
     def seed(self, seed=None):
         return self.env.seed(seed)

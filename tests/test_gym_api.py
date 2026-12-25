@@ -5,9 +5,13 @@ import gymnasium as gym
 import numpy as np
 import pytest
 from gymnasium import spaces
+from gymnasium.envs.registration import EnvSpec
 from gymnasium.utils import env_checker
 
 from multi_taxi import multi_taxi_v0, single_taxi_v0
+from multi_taxi.env.MultiTaxiEnv import MultiTaxiEnv
+from multi_taxi.wrappers import (FixedPassengerStartLocationsWrapper, FixedTaxiStartLocationsWrapper,
+                                 SingleTaxiWrapper)
 from .common import single_agent_cfgs
 
 NUM_SEEDS = 5
@@ -49,6 +53,28 @@ def test_gym_env_metadata():
     # renaming the single-taxi env must not rename the underlying multi-taxi env (shared class attribute)
     assert multi_taxi_v0.parallel_env().metadata['name'] == 'multi_taxi_env_v0'
     assert str(multi_taxi_v0.parallel_env()) == 'multi_taxi_env_v0'
+
+
+def test_gym_make():
+    source = single_taxi_v0.gym_env()
+    source.reset()
+    state = source.state()
+
+    env = gym.make(EnvSpec('SingleTaxi-v0', entry_point=single_taxi_v0.gym_env))
+    env.unwrapped.set_state(state)  # needs no reset
+    assert env.unwrapped.state() == state
+
+
+def test_fixed_locations_inside_and_around_gym_env():
+    env = FixedTaxiStartLocationsWrapper(multi_taxi_v0.parallel_env(), 1, 2)
+    env = FixedPassengerStartLocationsWrapper(SingleTaxiWrapper(env), 3, 4)
+    obs, _ = env.reset()
+    assert obs[:4].tolist() == [1, 2, 3, 4]
+
+
+def test_gym_env_passes_reset_options_as_given(monkeypatch):
+    monkeypatch.setattr(MultiTaxiEnv, 'reset', lambda self, seed, options: ({'taxi_0': options}, {'taxi_0': {}}))
+    assert single_taxi_v0.gym_env().reset(options={'a': 1})[0] == {'a': 1}
 
 
 # The env checker below was taken adapted from:
