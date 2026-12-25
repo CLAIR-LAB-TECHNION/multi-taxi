@@ -149,7 +149,7 @@ class Taxi:
                 f'Engine: {"ON" if self.engine_on else "OFF"}, Collided: {self.collided}, Step: {step_str}')
 
     def _fields(self, n_steps, passengers):
-        # the constructor arguments, except for the display-only heading
+        # the fields used for equating, copying and hashing, in the order of __init__
         return (self.id, self.location, self.max_capacity, self.fuel, self.max_fuel, self.fuel_type, n_steps,
                 self.max_steps, passengers, self.can_collide, self.collided, self.engine_on)
 
