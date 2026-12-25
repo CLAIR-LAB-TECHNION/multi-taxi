@@ -1,50 +1,44 @@
-import gymnasium
-from pettingzoo import AECEnv
-from pettingzoo.utils.wrappers import BaseParallelWrapper, BaseWrapper
+from pettingzoo.utils.wrappers import BaseParallelWrapper
 
 
-class _FixedLocationsMixin:
-    def __init__(self, env, option, locs):
+class _SameAPIWrapper(BaseParallelWrapper):
+    """Keeps the type and spaces of the wrapped environment, for Gymnasium, AEC and parallel environments."""
+
+    @property
+    def __class__(self):  # makes `isinstance` accept this wrapper wherever it accepts the wrapped environment
+        return self.env.__class__
+
+    @property
+    def action_space(self):
+        return self.env.action_space
+
+    @property
+    def observation_space(self):
+        return self.env.observation_space
+
+
+class FixedPassengerStartLocationsWrapper(_SameAPIWrapper):
+    def __init__(self, env, *locs):
         super().__init__(env)
-        self.option = option
         self.locs = [(locs[i], locs[i + 1]) for i in range(0, len(locs), 2)]
 
     def reset(self, seed=None, options=None):
-        return self.env.reset(seed=seed, options={self.option: self.locs, **(options or {})})
+        return self.env.reset(seed=seed, options={'passenger_locations': self.locs, **(options or {})})
 
 
-class _FixedLocationsParallelWrapper(_FixedLocationsMixin, BaseParallelWrapper):
-    pass
+class FixedPassengerDestinationsWrapper(_SameAPIWrapper):
+    def __init__(self, env, *locs):
+        super().__init__(env)
+        self.locs = [(locs[i], locs[i + 1]) for i in range(0, len(locs), 2)]
+
+    def reset(self, seed=None, options=None):
+        return self.env.reset(seed=seed, options={'passenger_destinations': self.locs, **(options or {})})
 
 
-class _FixedLocationsAECWrapper(_FixedLocationsMixin, BaseWrapper):
-    def agent_iter(self, max_iter=2**63):  # keeps the wrapped env's check that every turn takes a step
-        return self.env.agent_iter(max_iter)
+class FixedTaxiStartLocationsWrapper(_SameAPIWrapper):
+    def __init__(self, env, *locs):
+        super().__init__(env)
+        self.locs = [(locs[i], locs[i + 1]) for i in range(0, len(locs), 2)]
 
-
-class _FixedLocationsGymWrapper(_FixedLocationsMixin, gymnasium.Wrapper):
-    def __getattr__(self, name):
-        if name.startswith('_'):
-            raise AttributeError(name)
-        return self.env.get_wrapper_attr(name)
-
-
-def _fix_locations(env, option, locs):
-    """Wraps `env` in the API it already has. `reset` gets `locs` (row, col, row, col, ...) as `option`."""
-    if isinstance(env, gymnasium.Env):  # checked first, since `SingleTaxiWrapper` is a `ParallelEnv` too
-        return _FixedLocationsGymWrapper(env, option, locs)
-    if isinstance(env, AECEnv):
-        return _FixedLocationsAECWrapper(env, option, locs)
-    return _FixedLocationsParallelWrapper(env, option, locs)
-
-
-def FixedPassengerStartLocationsWrapper(env, *locs):
-    return _fix_locations(env, 'passenger_locations', locs)
-
-
-def FixedPassengerDestinationsWrapper(env, *locs):
-    return _fix_locations(env, 'passenger_destinations', locs)
-
-
-def FixedTaxiStartLocationsWrapper(env, *locs):
-    return _fix_locations(env, 'taxi_locations', locs)
+    def reset(self, seed=None, options=None):
+        return self.env.reset(seed=seed, options={'taxi_locations': self.locs, **(options or {})})

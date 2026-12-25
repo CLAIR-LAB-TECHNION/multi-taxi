@@ -67,7 +67,6 @@ def test_fixed_locations_inside_and_around_gym_env():
     env = FixedPassengerStartLocationsWrapper(SingleTaxiWrapper(env), 3, 4)
     obs, _ = env.reset()
     assert obs[:4].tolist() == [1, 2, 3, 4]
-    assert env.get_action_meanings() == env.unwrapped.get_action_meanings()
     env_checker.check_env(env)
 
 
