@@ -112,17 +112,28 @@ def check_observation_space_validity(taxi_env_params, expected_observation_space
         assert obs_space.contains(agent_obs)
 
 
-def test_remaining_steps_observation():
-    env = multi_taxi_v0.parallel_env(**test_env_cfgs['two_taxi_steps_limit'])
+def test_taxi_status_observations():
+    env = multi_taxi_v0.parallel_env(**test_env_cfgs['two_taxi_steps_limit'], max_fuel=[2, None],
+                                     has_engine_control=True, engine_off_on_empty_tank=True)
     obs, _ = env.reset()
     meanings = {agent: env.unwrapped.get_observation_meanings(agent) for agent in env.possible_agents}
 
-    # the remaining steps of taxi_0 seen by itself and by taxi_1 count down to 0 and stay there after it dies
+    # the remaining steps and fuel of taxi_0 seen by itself and by taxi_1 count down to 0 and stay there after it dies
     for remaining in [2, 1, 0, 0]:
-        assert obs['taxi_0'][meanings['taxi_0'].index('remaining_steps')] == remaining
-        assert obs['taxi_1'][meanings['taxi_1'].index('taxi_0_remaining_steps')] == remaining
+        for name, value in {'remaining_steps': remaining, 'remaining_fuel': remaining, 'engine_on': remaining > 0,
+                            'is_dead': remaining == 0}.items():
+            assert obs['taxi_0'][meanings['taxi_0'].index(name)] == value, name
+            assert obs['taxi_1'][meanings['taxi_1'].index(f'taxi_0_{name}')] == value, name
         assert all(env.observation_space(agent).contains(obs[agent]) for agent in env.possible_agents)
         obs, *_ = env.step({agent: 0 for agent in env.agents})
+
+
+def test_order_observations():
+    env = multi_taxi_v0.parallel_env(num_passengers=3, pickup_order=[1, 0], dropoff_order=[2, 1])
+    obs = env.reset()[0]['taxi_0']
+    meanings = env.unwrapped.get_observation_meanings('taxi_0')
+    for order, places in ('pickup', [2, 1, 0]), ('dropoff', [0, 2, 1]):  # 0 is at any time
+        assert [obs[meanings.index(f'passenger_{i}_{order}_order')] for i in range(3)] == places
 
 
 def test_pickup_only_picked_up_observation():

@@ -72,9 +72,10 @@ def test_refuel():
     s.taxis[0].fuel = 3
     env.unwrapped.set_state(s)
 
-    env.step(refuel_action)
+    _, _, _, _, info = env.step(refuel_action)
     taxi = env.state().taxis[0]
     assert taxi.fuel == 10
+    assert Event.REFUEL in info['events']
 
 
 def test_bad_fuel():
@@ -141,6 +142,7 @@ def test_triple_collision():
     taxis = env.state().taxis
     assert all(taxi.collided for taxi in taxis)
     assert [env.infos[a]['collided_with'] for a in env.possible_agents] == [[2], [2], [0, 1]]
+    assert env.rewards == dict.fromkeys(env.possible_agents, -101)  # one step and one collision
 
 
 def test_collided_with_lists_every_partner():
@@ -171,9 +173,14 @@ def test_non_collider():
     taxis = env.state().taxis
     assert all(not taxi.collided for taxi in taxis)
 
+    for action in 0, 1, 0:  # taxi_0 and taxi_1 swap
+        env.step(action)
+    assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+
 
 def test_taxi_is_cleared_after_the_step_it_dies_on():
-    env = multi_taxi_v0.parallel_env(num_taxis=3, can_collide=True, clear_dead_taxis=True, max_fuel=[1, 9, 9])
+    env = multi_taxi_v0.parallel_env(num_taxis=3, can_collide=True, clear_dead_taxis=True, max_fuel=[1, 9, 9],
+                                     max_steps=[1, 9, 9])
     env.reset()
     s = env.state()
     s.taxis[0].location = (0, 0)
@@ -181,7 +188,7 @@ def test_taxi_is_cleared_after_the_step_it_dies_on():
     s.taxis[2].location = (3, 0)
     env.set_state(s)
 
-    env.step({'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 1})  # taxi_0 collides on its last fuel
+    env.step({'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 1})  # taxi_0 collides on its last fuel and step
     assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
 
     env.step({'taxi_2': 1})  # into the cell of the cleared taxis
@@ -216,7 +223,7 @@ def test_state_equals_its_copy_after_drop_all():
     s.taxis[0].pick_up(s.passengers[0])
     s.taxis[0].drop_all()
 
-    assert not s.passengers[0].in_taxi
+    assert not s.passengers[0].in_taxi and not s.taxis[0].passengers
     assert s == s.copy()
 
 
@@ -259,6 +266,7 @@ def test_same_state_via_different_routes():
             state = env.unwrapped.state_action_transitions(state, {'taxi_0': action_map[action]})[0][0]
         results.append(state)
 
+    assert len(results[0].taxis[0].passengers) == 2
     assert results[0] == results[1]
     assert hash(results[0]) == hash(results[1])
 
@@ -322,6 +330,7 @@ def test_heading(engine_on, fuel, action, heading, location):
     env.step({'taxi_0': env.unwrapped.get_action_map('taxi_0')[action]})
 
     assert env.state().taxis[0].heading == heading and env.state().taxis[0].location == location
+    assert env.state().taxis[0].fuel == max(fuel - engine_on, 0)
 
 
 def test_heading_is_display_only():
@@ -335,13 +344,17 @@ def test_heading_is_display_only():
                            [True], [Action.EAST.value])[0].heading == Action.EAST.value
 
 
-@pytest.mark.parametrize('limit, event', [('max_fuel', Event.STUCK_WITHOUT_FUEL), ('max_steps', Event.OUT_OF_TIME)])
-def test_dead_taxi_does_not_repeat_its_death_event(limit, event):
+@pytest.mark.parametrize('config, event', [
+    ({'max_fuel': [1, 10]}, Event.STUCK_WITHOUT_FUEL),
+    ({'max_fuel': [1, 10], 'can_refuel_on_empty': True, 'fuel_type': FuelType.GAS}, Event.STUCK_WITHOUT_FUEL),
+    ({'max_steps': [1, 10]}, Event.OUT_OF_TIME),
+])
+def test_dead_taxi_does_not_repeat_its_death_event(config, event):
     # taxi_1 outlives taxi_0, so the episode continues with a dead taxi
-    env = multi_taxi_v0.parallel_env(num_taxis=2, **{limit: [1, 10]})
-    env.reset()
+    env = multi_taxi_v0.parallel_env(num_taxis=2, **config)
+    env.reset(options={'taxi_locations': [(0, 2)]})  # an "F" station
 
-    _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
+    _, _, _, _, infos = env.step({'taxi_0': 1, 'taxi_1': 0})  # taxi_0 bumps into the wall and stays
     assert event in infos['taxi_0']['events']
 
     _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
@@ -379,7 +392,38 @@ def test_planning_uses_the_live_taxis_of_the_given_state(episode_over):
     for live in ['taxi_0', 'taxi_1'], ['taxi_1']:
         [(state, *results, _)] = env.unwrapped.state_action_transitions(state, {'taxi_0': 0, 'taxi_1': 0})
         assert [list(result) for result in results] == [live] * 4
+        assert results[1] == {agent: agent == live[0] for agent in live}  # one taxi dies on each step
     assert env.unwrapped.state_action_transitions(state, {'taxi_0': 0, 'taxi_1': 0}) == []
+
+
+def test_transition_probabilities():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, stochastic_actions={'north': {'north': 0.75, 'west': 0.25}})
+    env.reset()
+    transitions = env.unwrapped.state_action_transitions(env.state(), {'taxi_0': 1, 'taxi_1': 1})
+    assert sorted(prob for *_, prob in transitions) == [0.0625, 0.1875, 0.1875, 0.5625]
+
+
+def test_generic_pickup_takes_lowest_id_until_full():
+    env = single_taxi_v0.gym_env(num_passengers=2, max_capacity=1)
+    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0), (0, 0)]})
+    for event in Event.PICKUP, Event.BAD_PICKUP:
+        assert event in env.step(4)[-1]['events']
+        assert [p.in_taxi for p in env.state().passengers] == [True, False]
+
+
+@pytest.mark.parametrize('config, event, reward', [
+    ({'no_intermediate_dropoff': True}, Event.BAD_DROPOFF, -1),
+    ({'no_intermediate_dropoff': True, 'specify_passenger_dropoff': True}, Event.BAD_DROPOFF, -1),
+    ({'intermediate_dropoff_reward_by_distance': True, 'reward_table': {Event.STEP: -10}},
+     Event.INTERMEDIATE_DROPOFF, -15),
+])
+def test_dropoff_away_from_destination(config, event, reward):
+    env = single_taxi_v0.gym_env(**config)
+    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)],
+                       'passenger_destinations': [(2, 3)]})  # 5 cells away
+    env.step(4)  # pickup
+    _, actual_reward, _, _, info = env.step(5)  # dropoff
+    assert (info['events'], actual_reward) == ([Event.STEP, event], reward)
 
 
 def test_action_dict_order_does_not_matter():
