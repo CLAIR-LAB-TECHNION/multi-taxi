@@ -62,8 +62,13 @@ def test_gym_make():
     assert env.unwrapped.state() == state
 
     env = FixedTaxiStartLocationsWrapper(env, 1, 2)
-    assert env.get_action_meanings() == env.unwrapped.get_action_meanings()
     assert env.spec.make().reset()[0][:2].tolist() == [1, 2]
+
+
+def test_fixed_locations_set_attributes_of_inner_wrappers():
+    inner = gym.wrappers.NormalizeObservation(single_taxi_v0.gym_env())
+    FixedTaxiStartLocationsWrapper(inner, 1, 2).set_wrapper_attr('update_running_mean', False)
+    assert not inner.update_running_mean
 
 
 def test_fixed_locations_inside_and_around_gym_env():

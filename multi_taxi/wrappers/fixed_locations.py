@@ -27,11 +27,6 @@ class _FixedLocationsGymWrapper(_FixedLocationsMixin, gymnasium.Wrapper, gymnasi
         gymnasium.utils.RecordConstructorArgs.__init__(self, option=option, locs=locs)  # for `spec.make`
         super().__init__(env, option, locs)
 
-    def __getattr__(self, name):
-        if name.startswith('_'):
-            raise AttributeError(name)
-        return self.env.get_wrapper_attr(name)
-
 
 def _fix_locations(env, option, locs):
     """Wraps `env` in the API it already has. `reset` gets `locs` (row, col, row, col, ...) as `option`."""
