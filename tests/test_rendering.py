@@ -472,7 +472,7 @@ def test_fixed_locations_redraw_without_waiting(monkeypatch):
     with flip:
         env.reset(seed=0)
     env.close()
-    assert len(flips) == 4 and flips[-1] - flips[0] < 1 / env.metadata['render_fps'] / 2
+    assert len(flips) == 1  # no second frame that waits for the first
 
 
 @pytest.mark.parametrize('cell_size', [16, 24])

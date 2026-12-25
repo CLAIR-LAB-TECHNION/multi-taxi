@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from multi_taxi import multi_taxi_v0
+from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
+                                 FixedTaxiStartLocationsWrapper)
 
 
 @pytest.mark.parametrize('num_passengers, distinct_pickups, distinct_dropoffs', [
@@ -36,6 +38,48 @@ def test_only_collidable_taxis_start_collided():
         taxis = env.state().taxis
         collision = taxis[0].location == taxis[1].location
         assert [t.collided for t in taxis] == [collision, collision, False], seed
+
+
+@pytest.mark.parametrize('cells', [(0, 0, 0, 1), (0, 0, 0, 0)])
+def test_fixed_taxis_start_collided_only_if_allowed_in_one_cell(cells):
+    for allowed in True, False:
+        env = multi_taxi_v0.parallel_env(num_taxis=2, domain_map=['+---+', '| : |', '+---+'], can_collide=True,
+                                         distinct_taxi_initial_locations=False, allow_collided_taxis_on_reset=allowed)
+        env = FixedTaxiStartLocationsWrapper(env, *cells)
+        for seed in range(10):
+            env.reset(seed=seed)
+            collision = allowed and cells[:2] == cells[2:]
+            assert [t.collided for t in env.state().taxis] == [collision, collision], seed
+
+
+@pytest.mark.parametrize('wrapper', [FixedPassengerStartLocationsWrapper, FixedPassengerDestinationsWrapper])
+def test_no_passenger_starts_at_destination_with_one_fixed_location(wrapper):
+    env = wrapper(multi_taxi_v0.parallel_env(domain_map=['+---+', '| : |', '+---+']), 0, 0)
+    for seed in range(10):
+        env.reset(seed=seed)
+        assert not env.state().passengers[0].arrived, seed
+
+
+def test_random_locations_stay_distinct_from_fixed_ones():
+    env = multi_taxi_v0.parallel_env(num_taxis=3, num_passengers=3, domain_map=['+-------+', '| : : : |', '+-------+'])
+    env = FixedTaxiStartLocationsWrapper(env, 0, 0)
+    env = FixedPassengerStartLocationsWrapper(env, 0, 0)
+    env = FixedPassengerDestinationsWrapper(env, 0, 1)
+    for seed in range(20):
+        env.reset(seed=seed)
+        state = env.state()
+        assert len({t.location for t in state.taxis}) == 3, seed
+        assert len({p.location for p in state.passengers}) == 3, seed
+        assert len({p.destination for p in state.passengers}) == 3, seed
+
+
+def test_random_taxi_avoids_fixed_ones_it_can_collide_with():
+    env = multi_taxi_v0.parallel_env(num_taxis=3, domain_map=['+---+', '| : |', '+---+'],
+                                     can_collide=[False, True, True], distinct_taxi_initial_locations=False)
+    env = FixedTaxiStartLocationsWrapper(env, 0, 0, 0, 1)
+    for seed in range(10):
+        env.reset(seed=seed)
+        assert env.state().taxis[2].location == (0, 0), seed
 
 
 def test_positional_seed():
