@@ -297,7 +297,6 @@ class MultiTaxiEnv(ParallelEnv):
         """
         # set random seed if specified
         self._np_random = None
-        self._np_random_seed = None
         self.seed(initial_seed)
 
         # set render mode
@@ -490,7 +489,7 @@ class MultiTaxiEnv(ParallelEnv):
         return observations, infos
 
     def seed(self, seed=None):
-        self._np_random, self._np_random_seed = seeding.np_random(seed)
+        self._np_random, _ = seeding.np_random(seed)
 
     def step(self, actions: dict):
 

@@ -12,5 +12,4 @@ def gym_env(*args, **kwargs):
 
     single_taxi_env = __SingleTaxiWrapper(multi_taxi_env)
     single_taxi_env.metadata['name'] = 'single_taxi_v0'
-    single_taxi_env.unwrapped.metadata['name'] = 'single_taxi_v0'
     return single_taxi_env
