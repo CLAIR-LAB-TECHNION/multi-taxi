@@ -240,6 +240,7 @@ class MultiTaxiEnv(ParallelEnv):
             can_refuel_on_empty: if `False`, a taxi is considered dead when its fuel capacity reaches 0. if `True`,
                                  a taxi with 0 fuel may still act if it is on a valid fuel station.
             can_collide: if `True`, the taxi becomes a collidable and may collide with other collidable taxis.
+                         `infos[taxi]['collided_with']` lists the IDs of all taxis it collided with in that step.
             passenger_fumble: if `True`, all carried passengers are dropped off when the taxi dies at the location
                               of the taxi's death, before the objective is checked.
                               Passengers dropped at their destination count as arrived.
@@ -962,8 +963,8 @@ class MultiTaxiEnv(ParallelEnv):
         collidable_taxis = [t for t in new_state.taxis if t.can_collide and t.name in live_agents]
         for i, taxi1 in enumerate(collidable_taxis):
             for taxi2 in collidable_taxis[i + 1:]:
-                # if both collided already, no need to give collision reward again
-                if taxi1.collided and taxi2.collided:
+                # taxis that both collided on an earlier step cannot meet again
+                if old_taxis[taxi1.name].collided and old_taxis[taxi2.name].collided:
                     continue
 
                 collision = False
