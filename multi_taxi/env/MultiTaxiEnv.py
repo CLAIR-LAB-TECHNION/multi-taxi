@@ -204,8 +204,8 @@ class MultiTaxiEnv(ParallelEnv):
             pickup_order: a list of passenger IDs (zero-indexed) that enforces the order in which these passengers can
                           be picked up. Passengers not included in the list may be picked up at any time. For example,
                           if we have 3 passengers and a pickup order of [1, 0], then passenger 0 can only be picked up
-                          after passenger 1 has been picked up, and passenger 2 can be picked up regardless of any other
-                          passenger's status.
+                          while passenger 1 is in a taxi or has arrived, and passenger 2 can be picked up regardless of
+                          any other passenger's status.
             dropoff_order: a list of passenger IDs (zero-indexed) that enforces the order in which these passengers can
                            be dropped off at their destination. Passengers not included in the list may be dropped off
                            at their destination at any time. For example, if we have 3 passengers and a dropoff order of
@@ -1216,9 +1216,9 @@ class MultiTaxiEnv(ParallelEnv):
                                         self.can_refuel_on_empty[taxi.name])
 
     def __passenger_can_be_picked_up(self, p, all_passengers):
-        # a passenger may be picked up if it had not yet been picked up or dropped off at the destination
-        # and if its ID does not appear in the `pickup_order` list or if all passengers that appear before it have been
-        # picked up.
+        # a passenger may be picked up if it is not in a taxi and has not arrived
+        # and if its ID does not appear in the `pickup_order` list or if all passengers that appear before it are in a
+        # taxi or have arrived.
         return (not (p.in_taxi or p.arrived) and  # passenger in taxi or at destination cannot be picked up
                 (p.id not in self.pickup_order or  # passenger not in pickup order can be picked up at any time
                  all(all_passengers[p_id].in_taxi or all_passengers[p_id].arrived  # check preceeding passengers
