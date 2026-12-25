@@ -1364,23 +1364,24 @@ class MultiTaxiEnv(ParallelEnv):
         frames = {renderer: renderer.draw(self.__state, self.__dead_taxi_names()) for renderer in renderers}
 
         taxis = self.__state.taxi_by_name
-        return {agent: self.__observe(agent, taxis[agent], frames) for agent in self.agents}
+        return {agent: self.__observe(taxis[agent], frames) for agent in self.agents}
 
-    def __observe(self, agent, taxi, frames):
-        obs_type = self.observation_type[agent]
+    def __observe(self, taxi, frames):
+        obs_type = self.observation_type[taxi.name]
         if obs_type == ObservationType.SYMBOLIC:
-            return self.__symbolic_observe(agent, taxi)
+            return self.__symbolic_observe(taxi)
         elif obs_type == ObservationType.IMAGE:
-            return self.__image_observe(agent, taxi, frames)
+            return self.__image_observe(taxi, frames)
         elif obs_type == ObservationType.MIXED:
             return {
-                ObservationType.SYMBOLIC.value: self.__symbolic_observe(agent, taxi),
-                ObservationType.IMAGE.value: self.__image_observe(agent, taxi, frames)
+                ObservationType.SYMBOLIC.value: self.__symbolic_observe(taxi),
+                ObservationType.IMAGE.value: self.__image_observe(taxi, frames)
             }
         else:
             raise NotImplementedError(f'unsupported observation type {obs_type}')
 
-    def __symbolic_observe(self, taxi_name, cur_taxi):
+    def __symbolic_observe(self, cur_taxi):
+        taxi_name = cur_taxi.name
         obs = list(cur_taxi.location)
 
         # fuel info
@@ -1448,8 +1449,8 @@ class MultiTaxiEnv(ParallelEnv):
 
         return np.array(obs)
 
-    def __image_observe(self, taxi_name, taxi, frames):
-        renderer, taxi_fov = self.__observation_renderers[taxi_name], self.field_of_view[taxi_name]
+    def __image_observe(self, taxi, frames):
+        renderer, taxi_fov = self.__observation_renderers[taxi.name], self.field_of_view[taxi.name]
 
         if taxi_fov is None:  # use entire map
             return frames[renderer].copy()
