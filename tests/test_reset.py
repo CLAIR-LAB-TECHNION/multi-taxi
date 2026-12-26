@@ -60,13 +60,14 @@ def test_no_passenger_starts_at_destination_with_one_fixed_location(wrapper):
         assert not env.state().passengers[0].arrived, seed
 
 
-def test_random_locations_stay_distinct_from_fixed_ones():
+@pytest.mark.parametrize('options', [None, {'taxi_locations': [[0, 0]]}])
+def test_random_locations_stay_distinct_from_fixed_ones(options):
     env = multi_taxi_v0.parallel_env(num_taxis=3, num_passengers=3, domain_map=['+-------+', '| : : : |', '+-------+'])
     env = FixedTaxiStartLocationsWrapper(env, 0, 0)
     env = FixedPassengerStartLocationsWrapper(env, 0, 0)
     env = FixedPassengerDestinationsWrapper(env, 0, 1)
     for seed in range(20):
-        env.reset(seed=seed)
+        env.reset(seed=seed, options=options)
         state = env.state()
         assert len({t.location for t in state.taxis}) == 3, seed
         assert len({p.location for p in state.passengers}) == 3, seed
@@ -87,9 +88,9 @@ def test_positional_seed():
     np.testing.assert_equal(env.reset(42), env.reset(seed=42))
 
 
-def test_sampled_coordinates_are_python_ints():
+def test_coordinates_are_python_ints():
     env = multi_taxi_v0.parallel_env(intermediate_dropoff_reward_by_distance=True, render_mode='ansi')
-    env.reset(seed=0)
+    env.reset(seed=0, options={'taxi_locations': [(np.uint64(0), 0)]})
     assert 'np.' not in env.render()
 
     s = env.state()
