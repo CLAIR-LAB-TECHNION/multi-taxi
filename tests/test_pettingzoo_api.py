@@ -82,7 +82,7 @@ def test_env_is_freed_after_getting_a_space(space):
 def test_none_action_only_for_cleared_taxi():
     env = multi_taxi_v0.parallel_env(num_taxis=2, max_steps=[1, 5], clear_dead_taxis=True)
     env.reset(seed=0)
-    env.step({'taxi_0': 0, 'taxi_1': 0})  # taxi_0 is cleared
+    env.step(actions={'taxi_0': 0, 'taxi_1': 0})  # taxi_0 is cleared
     expected = deepcopy(env).step({'taxi_1': 0})
     assert data_equivalence(env.step({'taxi_0': None, 'taxi_1': 0}), expected)
     with pytest.raises(AssertionError):
