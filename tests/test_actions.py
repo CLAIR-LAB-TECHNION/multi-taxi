@@ -3,11 +3,11 @@ import pytest
 from gymnasium.spaces import Discrete
 
 from multi_taxi import multi_taxi_v0, Action
-from multi_taxi.utils.types import MOVE_ACTIONS, ENGINE_ACTIONS
+from multi_taxi.utils.types import MOVE_ACTIONS
 from .common import test_env_cfgs
 
 MOVE_STRINGS = [a.value for a in MOVE_ACTIONS]
-ENGINE_STRS = [a.value for a in ENGINE_ACTIONS]
+ENGINE_STRS = ['engine_on', 'engine_off']
 
 
 def __actions_dict(lst):

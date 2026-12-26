@@ -88,8 +88,9 @@ def test_gym_env_taxi_methods():
     assert env.get_observation_meanings() == p_env.get_observation_meanings('taxi_0')
 
     [transition] = env.state_action_transitions(state, 0)
-    [(_, *rets, prob)] = p_env.state_action_transitions(state, {'taxi_0': 0})
-    assert transition[1:] == (*(ret['taxi_0'] for ret in rets), prob)
+    [(new_state, *rets, prob)] = p_env.state_action_transitions(state, {'taxi_0': 0})
+    assert new_state != state
+    assert transition == (new_state, *(ret['taxi_0'] for ret in rets), prob)
 
     assert not env.objective_achieved() and not env.env_done()
     state.passengers[0].location = state.passengers[0].destination
@@ -384,7 +385,7 @@ def _check_returned_values(env: gym.Env, observation_space: spaces.Space, action
     action = action_space.sample()
     data = env.step(action)
 
-    assert len(data) == 5, "The `step()` method must return four values: obs, reward, terminated, truncated, info"
+    assert len(data) == 5, "The `step()` method must return five values: obs, reward, terminated, truncated, info"
 
     # Unpack
     obs, reward, terminated, truncated, info = data
