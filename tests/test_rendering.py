@@ -182,12 +182,12 @@ def test_steps_beyond_the_limit_are_shown_as_0(side_panel):
 @pytest.mark.parametrize('order', ['pickup_order', 'dropoff_order'])
 def test_order_ranks(order, side_panel):
     frames = []
-    for ranks in [[0, 1], [1, 0]]:
+    for ranks in [[], [0], [0, 1], [1, 0]]:
         env = multi_taxi_v0.parallel_env(num_passengers=2, domain_map=maps.SMALL_MAP, render_mode='rgb_array',
                                          render_side_panel=side_panel, **{order: ranks})
         env.reset(seed=0)
         frames.append(map_and_panel(env, env.render()))
-    assert all(not np.array_equal(x, y) for x, y in zip(*frames) if x.size)
+    assert all(not np.array_equal(x, y) for pair in combinations(frames, 2) for x, y in zip(*pair) if x.size)
 
 
 @pytest.mark.parametrize(['cell_size', 'draws'], [(16, [1, 2, 3]), ([16, 48, 16, 64], [2, 4, 5])])
