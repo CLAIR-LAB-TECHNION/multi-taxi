@@ -1,105 +1,70 @@
-from functools import cached_property
-
 import gymnasium
-from pettingzoo.utils.wrappers import BaseParallelWrapper
 
 
-class SingleAgentParallelEnvToGymWrapper(BaseParallelWrapper, gymnasium.Env):
+class SingleTaxiWrapper(gymnasium.Env):
     """
-    A wrapper for single-agent parallel environments aligning the environments'
-    API with OpenAI Gym.
+    A Gymnasium environment around a parallel environment with a single taxi.
     """
-    # gym API class variables
-    reward_range = (-float("inf"), float("inf"))
-    _spec = None
 
     def __init__(self, env):
-        super().__init__(env)
-
         # assert single agent environment
         assert len(env.possible_agents) == 1
 
-        # copy, since `gymnasium.Env.metadata` would otherwise shadow the wrapped env's metadata
-        self.metadata = dict(env.metadata)
+        self._env = env
+        self._taxi = env.possible_agents[0]
+        self.metadata = env.metadata
+        self.render_mode = env.render_mode
+        self.action_space = env.action_space(self._taxi)
+        self.observation_space = env.observation_space(self._taxi)
+        self.domain_map = env.unwrapped.domain_map
+        self._np_random_seed = env.unwrapped._np_random_seed
 
     @property
-    def render_mode(self):
-        return self.env.unwrapped.render_mode
+    def _np_random(self):  # `gymnasium.Env.np_random` reads and sets the simulation's generator through this
+        return self._env.unwrapped._np_random
 
-    @cached_property
-    def unwrapped(self):  # this API directly around the environment below all wrappers
-        return self if self.env is self.env.unwrapped else type(self)(self.env.unwrapped)
+    @_np_random.setter
+    def _np_random(self, np_random):
+        self._env.unwrapped._np_random = np_random
 
-    @property
-    def spec(self):
-        return self.unwrapped._spec
-
-    @spec.setter
-    def spec(self, spec):  # `gymnasium.make` sets it on the unwrapped environment
-        self.unwrapped._spec = spec
-
-    @property
-    def _np_random(self):
-        return self.env.unwrapped._np_random
-
-    @property
-    def _np_random_seed(self):
-        return self.env.unwrapped._np_random_seed
-
-    def reset(self, seed=None, options=None):
-        # run `reset` as usual.
-        obs, infos = self.env.reset(seed=seed, options=options)
-
-        # return the single entry value as is.
-        # no need for the key (only one agent)
-        return next(iter(obs.values())), next(iter(infos.values()))
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        observations, infos = self._env.reset(options=options)
+        return observations[self._taxi], infos[self._taxi]
 
     def step(self, action):
-        # step using "joint action" of a single agnet as a dictionary
-        step_rets = self.env.step({self.env.agents[0]: action})
+        return tuple(ret[self._taxi] for ret in self._env.step({self._taxi: action}))
 
-        # unpack step return values from their dictionaries
-        return tuple(next(iter(ret.values())) for ret in step_rets)
+    def render(self):
+        return self._env.render()
 
-    @property  # make property for gym-like access
-    def action_space(self, _=None):  # ignore second argument in API
-        # get action space of the single agent
-        return self.env.action_space(self.env.possible_agents[0])
+    def close(self):
+        self._env.close()
 
-    @property  # make property for gym-like access
-    def observation_space(self, _=None):  # ignore second argument in API
-        # get observation space of the single agent
-        return self.env.observation_space(self.env.possible_agents[0])
+    def state(self):
+        return self._env.state()
 
-    def seed(self, seed=None):
-        return self.env.seed(seed)
+    def set_state(self, state):
+        self._env.set_state(state)
 
-
-class SingleTaxiWrapper(SingleAgentParallelEnvToGymWrapper):
     def state_action_transitions(self, state, action):
-        transitions = self.env.state_action_transitions(state, {self.possible_agents[0]: action})
-        single_agent_transitions = []
-        for res in transitions:
-            new_state, rewards, terms, truncs, infos, prob = res
-
-            # extract single agent values
-            rewards = next(iter(rewards.values()))
-            terms = next(iter(terms.values()))
-            truncs = next(iter(truncs.values()))
-            infos = next(iter(infos.values()))
-
-            single_agent_transitions.append((new_state, rewards, terms, truncs, infos, prob))
-
-        return single_agent_transitions
+        return [(new_state, *(ret[self._taxi] for ret in rets), prob)
+                for new_state, *rets, prob in self._env.state_action_transitions(state, {self._taxi: action})]
 
     def observe_all(self):
-        return next(iter(self.env.observe_all().values()))
+        return self._env.observe_all()[self._taxi]
 
     def get_observation_meanings(self):
-        return self.env.get_observation_meanings(self.possible_agents[0])
+        return self._env.get_observation_meanings(self._taxi)
 
     def get_action_meanings(self):
-        return self.env.get_action_meanings(self.possible_agents[0])
+        return self._env.get_action_meanings(self._taxi)
 
     def get_action_map(self):
-        return self.env.get_action_map(self.possible_agents[0])
+        return self._env.get_action_map(self._taxi)
+
+    def objective_achieved(self, state=None):
+        return self._env.objective_achieved(state)
+
+    def env_done(self, state=None):
+        return self._env.env_done(state)

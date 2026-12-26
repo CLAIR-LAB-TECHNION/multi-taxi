@@ -1,15 +1,17 @@
-from . import multi_taxi_v0 as __multi_taxi_v0
+from .MultiTaxiEnv import MultiTaxiEnv as __MultiTaxiEnv
 from ..wrappers import SingleTaxiWrapper as __SingleTaxiWrapper
 
 
 def gym_env(*args, **kwargs):
-    multi_taxi_env = __multi_taxi_v0.parallel_env(*args, **kwargs)
+    """
+    Takes the arguments of `MultiTaxiEnv` without `num_taxis`, so positional arguments start at `num_passengers`.
+    `num_taxis` can still be given by name, but only as 1.
+    """
+    assert kwargs.pop('num_taxis', 1) == 1, '`gym_env` has exactly one taxi'
 
-    # assert single taxi if "num_taxis" is not given (in case of defaults change)
-    # if "num_taxis" was already given, fail on wrapper assertion.
-    if not args and 'num_taxis' not in kwargs:
-        kwargs['num_taxis'] = 1
-
-    single_taxi_env = __SingleTaxiWrapper(multi_taxi_env)
-    single_taxi_env.metadata['name'] = 'single_taxi_v0'
+    single_taxi_env = __SingleTaxiWrapper(__MultiTaxiEnv(1, *args, **kwargs))
+    single_taxi_env.metadata = gym_env.metadata
     return single_taxi_env
+
+
+gym_env.metadata = {**__MultiTaxiEnv.metadata, 'name': 'single_taxi_v0'}  # also read by `gymnasium.make`

@@ -3,6 +3,7 @@ from typing import Any, Dict, Union
 
 import gymnasium as gym
 import numpy as np
+import pygame
 import pytest
 from gymnasium import spaces
 from gymnasium.envs.registration import EnvSpec
@@ -22,14 +23,31 @@ def test_gym_api(env_name, env_cfg):
     check_env(env, skip_render_check=False)
 
 
-def test_gymnasium_check_env():
+def test_gymnasium_check_env(monkeypatch):
+    monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')  # all render modes are checked
     # mixed observations hold both the symbolic and the image observation
     env_cfg = single_agent_cfgs['single_taxi_multi_observation']
-    env_checker.check_env(single_taxi_v0.gym_env(**env_cfg, render_mode='rgb_array'))
+    env = gym.make(EnvSpec('SingleTaxi-v0', entry_point=single_taxi_v0.gym_env), **env_cfg, render_mode='rgb_array')
+    with warnings.catch_warnings(action='error'):
+        env_checker.check_env(env.unwrapped)
+
+    env = single_taxi_v0.gym_env(render_mode='human')
+    env.reset()
+    env.close()
+    assert not pygame.display.get_init()
+
+
+def test_gym_env_arguments():
+    env = single_taxi_v0.gym_env(3, num_taxis=1)
+    assert len(env.reset()[0]) == len(single_taxi_v0.gym_env(num_passengers=3).reset()[0])
+    with pytest.raises(AssertionError, match='exactly one taxi'):
+        single_taxi_v0.gym_env(num_taxis=2)
 
 
 def test_gym_env_np_random():
-    env = single_taxi_v0.gym_env()
+    env = single_taxi_v0.gym_env(initial_seed=7)
+    assert env.np_random_seed == 7
+
     env.reset(seed=42)
     rng_state = env.np_random.bit_generator.state
     assert env.np_random_seed == 42
@@ -40,16 +58,42 @@ def test_gym_env_np_random():
     env.reset(seed=42)
     assert env.np_random.bit_generator.state == rng_state
 
+    env.np_random = rng = np.random.default_rng(0)
+    rng_state = rng.bit_generator.state
+    env.reset()  # sampling an episode advances the assigned generator
+    assert rng.bit_generator.state != rng_state
+    assert env.np_random_seed == -1
+
 
 def test_gym_env_metadata():
     env = single_taxi_v0.gym_env()
 
-    assert env.metadata['render_modes'] == env.unwrapped.metadata['render_modes']
+    assert env.unwrapped is env
+    assert env.metadata['render_modes'] == MultiTaxiEnv.metadata['render_modes']
     assert env.metadata['name'] == 'single_taxi_v0'
+    gym.make(EnvSpec('SingleTaxi-v0', entry_point=single_taxi_v0.gym_env), render_mode='ansi_list')
 
     # renaming the single-taxi env must not rename the underlying multi-taxi env (shared class attribute)
     assert multi_taxi_v0.parallel_env().metadata['name'] == 'multi_taxi_env_v0'
     assert str(multi_taxi_v0.parallel_env()) == 'multi_taxi_env_v0'
+
+
+def test_gym_env_taxi_methods():
+    p_env = multi_taxi_v0.parallel_env(num_taxis=1)
+    p_env.reset(seed=0)
+    env = SingleTaxiWrapper(p_env)
+    state = env.state()
+
+    assert np.array_equal(env.observe_all(), p_env.observe_all()['taxi_0'])
+    assert env.get_observation_meanings() == p_env.get_observation_meanings('taxi_0')
+
+    [transition] = env.state_action_transitions(state, 0)
+    [(_, *rets, prob)] = p_env.state_action_transitions(state, {'taxi_0': 0})
+    assert transition[1:] == (*(ret['taxi_0'] for ret in rets), prob)
+
+    assert not env.objective_achieved() and not env.env_done()
+    state.passengers[0].location = state.passengers[0].destination
+    assert env.objective_achieved(state) and env.env_done(state)
 
 
 def test_gym_make():
@@ -70,8 +114,10 @@ def test_fixed_locations_inside_and_around_gym_env():
 
 
 def test_gym_env_passes_reset_options_as_given(monkeypatch):
-    monkeypatch.setattr(MultiTaxiEnv, 'reset', lambda self, seed, options: ({'taxi_0': options}, {'taxi_0': {}}))
+    monkeypatch.setattr(MultiTaxiEnv, 'reset', lambda self, options: ({'taxi_0': options}, {'taxi_0': {}}))
     assert single_taxi_v0.gym_env().reset(options={'a': 1})[0] == {'a': 1}
+    with pytest.raises(TypeError):  # keyword-only, unlike PettingZoo's `reset`
+        single_taxi_v0.gym_env().reset(42)
 
 
 # The env checker below was taken adapted from:
