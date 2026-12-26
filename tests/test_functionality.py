@@ -96,6 +96,25 @@ def test_bad_fuel():
     assert Event.BAD_FUEL in info['events']
 
 
+def test_events_of_fuel_and_engine_actions():
+    env = single_taxi_v0.gym_env(max_fuel=4, can_refuel_on_empty=True, has_engine_control=True, has_standby_action=True)
+    env.reset(options={'taxi_locations': [(1, 2)]})  # just south of an "F" station
+    for action, *events in [
+        ('refuel', Event.BAD_REFUEL),
+        ('north', Event.MOVE),
+        ('north', Event.MOVE, Event.HIT_OBSTACLE),
+        ('engine_on', Event.ENGINE_ALREADY_ON),  # uses the last fuel
+        ('south', Event.MOVE, Event.USE_ENGINE_WHILE_NO_FUEL),
+        ('refuel', Event.REFUEL),
+        ('engine_off', Event.TURN_ENGINE_OFF),
+        ('standby', Event.STANDBY_ENGINE_OFF),
+        ('south', Event.MOVE, Event.USE_ENGINE_WHILE_OFF),
+        ('engine_on', Event.TURN_ENGINE_ON),
+        ('standby', Event.STANDBY_ENGINE_ON),
+    ]:
+        assert env.step(env.get_action_map()[action])[-1]['events'] == [Event.STEP, *events]
+
+
 def test_swap_collision():
     env = multi_taxi_v0.env(num_taxis=2, can_collide=True)
     env.reset()
@@ -253,7 +272,8 @@ def test_move_rejects_unknown_direction():
 
 def test_same_state_via_different_routes():
     env = multi_taxi_v0.parallel_env(domain_map=maps.SMALL_NO_OBS_MAP, num_taxis=1, num_passengers=2,
-                                     pickup_only=True, specify_passenger_pickup=True)
+                                     pickup_only=True, specify_passenger_pickup=True,
+                                     max_capacity=1)  # ignored with pickup_only
     env.reset()
     s = env.state()
     s.taxis[0].location = s.passengers[0].location = s.passengers[1].location = (2, 2)
@@ -404,12 +424,12 @@ def test_transition_probabilities():
     assert sorted(prob for *_, prob in transitions) == [0.0625, 0.1875, 0.1875, 0.5625]
 
 
-def test_generic_pickup_takes_lowest_id_until_full():
-    env = single_taxi_v0.gym_env(num_passengers=2, max_capacity=1)
-    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0), (0, 0)]})
+def test_generic_pickup_takes_lowest_allowed_id_until_full():
+    env = single_taxi_v0.gym_env(num_passengers=3, max_capacity=1, pickup_order=[2, 0])  # 0 waits for 2
+    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)] * 3})
     for event in Event.PICKUP, Event.BAD_PICKUP:
         assert event in env.step(4)[-1]['events']
-        assert [p.in_taxi for p in env.state().passengers] == [True, False]
+        assert [p.in_taxi for p in env.state().passengers] == [False, True, False]
 
 
 @pytest.mark.parametrize('config, event, reward', [

@@ -11,7 +11,8 @@ from multi_taxi.utils.stochastic_action_function import StochasticActionFunction
     dict(zip(['north', 'south', 'east', 'west'], np.float32([0.1, 0.6, 0.1, 0.2]))),  # off in float32 and in float64
 ])
 def test_sum_off_by_rounding_can_be_sampled(probs):
-    assert StochasticActionFunction({'north': probs})('north') in probs
+    func = StochasticActionFunction({'north': probs})
+    assert {func('north') for _ in range(500)} == set(probs)
 
 
 @pytest.mark.parametrize('east', [0.2, 0.300001])  # np.allclose allows the second by default

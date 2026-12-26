@@ -2,7 +2,7 @@ import pytest
 from gymnasium.spaces import MultiDiscrete, Box, Dict
 import numpy as np
 
-from multi_taxi import multi_taxi_v0, ObservationType
+from multi_taxi import multi_taxi_v0, Event, ObservationType
 from .common import test_env_cfgs
 
 TRUE_SPACES = {
@@ -112,6 +112,16 @@ def check_observation_space_validity(taxi_env_params, expected_observation_space
         assert obs_space.contains(agent_obs)
 
 
+def test_symbolic_observation_values():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, max_fuel=20, max_steps=30, can_see_other_taxi_info=True)
+    obs, _ = env.reset(options={'taxi_locations': [(1, 2), (3, 4)], 'passenger_locations': [(5, 6)],
+                                'passenger_destinations': [(2, 7)]})
+    taxi_0, taxi_1 = [1, 2, 20, 30, 0], [3, 4, 20, 30, 0]  # location, fuel, steps, dead
+    passenger = [5, 6, 2, 7, 0, 0, 0]  # location, destination, arrived, in each taxi
+    assert obs['taxi_0'].tolist() == taxi_0 + taxi_1 + passenger
+    assert obs['taxi_1'].tolist() == taxi_1 + taxi_0 + passenger
+
+
 def test_taxi_status_observations():
     env = multi_taxi_v0.parallel_env(**test_env_cfgs['two_taxi_steps_limit'], max_fuel=[2, None],
                                      has_engine_control=True, engine_off_on_empty_tank=True)
@@ -146,12 +156,13 @@ def test_pickup_only_picked_up_observation():
     s = env.state()
     s.taxis[1].location = s.passengers[0].location
     env.unwrapped.set_state(s)
-    obs, *_ = env.step({'taxi_0': 0, 'taxi_1': env.unwrapped.get_action_map('taxi_1')['pickup']})
+    obs, rewards, *_ = env.step({'taxi_0': 0, 'taxi_1': env.unwrapped.get_action_map('taxi_1')['pickup']})
     assert [obs[agent][picked_up] for agent in env.possible_agents] == [1, 1]
+    assert rewards == {'taxi_0': -1, 'taxi_1': 99}
 
 
 def test_delivery():
-    env = multi_taxi_v0.parallel_env(num_taxis=2)
+    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: -2}, None], passenger_fumble=True)
     env.reset(options={'taxi_locations': [(0, 0), (1, 0)], 'passenger_locations': [(1, 0)],
                        'passenger_destinations': [(2, 0)]})
     meanings = env.unwrapped.get_observation_meanings('taxi_0')
@@ -163,4 +174,4 @@ def test_delivery():
         obs, rewards, *_ = env.step({'taxi_0': 0, 'taxi_1': actions[action]})
         assert [obs[agent][status].tolist() for agent in env.possible_agents] == [expected] * 2
     assert env.agents == []
-    assert rewards == {'taxi_0': -1, 'taxi_1': 99}  # of the dropoff
+    assert rewards == {'taxi_0': -2, 'taxi_1': 99}  # of the dropoff
