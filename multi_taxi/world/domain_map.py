@@ -74,6 +74,9 @@ class DomainMap:
 
         return [self.__free_locations[i] for i in locations_idx]
 
+    def is_free(self, location):
+        return location in self.__free_locations
+
     def get_map_value_at_location(self, location):
         map_row, map_col = self.location_to_domain_map_idx(*location)
         return self.__domain_map[map_row][map_col]

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from multi_taxi import multi_taxi_v0
+from multi_taxi import maps, multi_taxi_v0
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
                                  FixedTaxiStartLocationsWrapper)
 
@@ -81,6 +81,13 @@ def test_random_taxi_avoids_fixed_ones_it_can_collide_with():
     for seed in range(10):
         env.reset(seed=seed)
         assert env.state().taxis[2].location == (0, 0), seed
+
+
+@pytest.mark.parametrize('location', [(11, 6), (0, 0)])  # off the map, in a building
+def test_fixed_location_must_be_free(location):
+    env = multi_taxi_v0.parallel_env(domain_map=maps.BIG_MAP)
+    with pytest.raises(ValueError, match='not a free cell'):
+        env.reset(options={'taxi_locations': [location]})
 
 
 def test_positional_seed():
