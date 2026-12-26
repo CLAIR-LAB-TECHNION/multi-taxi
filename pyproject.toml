@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools >= 61.0"]
+requires = ["setuptools >= 77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]  # defines all the package metadata
@@ -16,11 +16,11 @@ keywords = ["AI", "RL", "environment", "multi-agent"]
 readme = "README.md"
 requires-python = ">= 3.11"
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3"
 ]
-license = { file = "LICENSE.txt" }
+license = "MIT AND OFL-1.1"
+license-files = ["LICENSE.txt", "multi_taxi/rendering/FiraCode-LICENSE.txt"]
 
 [project.urls]
 Repository = "https://github.com/CLAIR-LAB-TECHNION/multi_taxi"
@@ -30,11 +30,11 @@ version = { attr = "multi_taxi.__version__" }
 dependencies = { file = ["requirements.txt"] }
 
 [project.optional-dependencies]
-render = ["pygame-ce>=2.3.0", "pillow"]
+render = ["pygame-ce>=2.3.0", "pillow>=9.1"]
 dev = [
     "pytest",
     "pygame-ce>=2.3.0",
-    "pillow",
+    "pillow>=9.1",
     "aidm @ git+https://github.com/CLAIR-LAB-TECHNION/aidm@22d4b29767f9282122c7aa963f25c1b70ceb1187"
 ]
 
