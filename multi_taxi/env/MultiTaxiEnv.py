@@ -24,6 +24,14 @@ DESTINATION_RENDERING_CHAR = 'D'
 PerTaxiValue = lambda t: Union[t, List[t]]
 
 
+def _copy_to_python(value):
+    if isinstance(value, list):
+        return [_copy_to_python(v) for v in value]
+    if isinstance(value, dict):
+        return {_copy_to_python(k): _copy_to_python(v) for k, v in value.items()}
+    return value.item() if isinstance(value, np.generic) else value
+
+
 class MultiTaxiEnv(ParallelEnv):
     """
     The Taxi Problem
@@ -191,7 +199,8 @@ class MultiTaxiEnv(ParallelEnv):
         configurations that are a single value will be used for all taxis. Any configuration, including specific taxi
         configurations (i.e., values within a given list of configurations) may be replaced with `None` to use the
         default configuration. Configuration defaults can be found in `multi_taxi.env.config`.
-        A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
+        Lists and dictionaries are copied. A NumPy scalar, also inside them, is replaced with the Python value it holds.
+        A negative integer raises a `ValueError`. `fuel_type` and `observation_type` also accept the
         string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
         `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
 
@@ -301,6 +310,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.seed(self.__single_value_config(initial_seed, int, None))
 
         # set render mode
+        render_mode = self.__single_value_config(render_mode, str, None)
         assert render_mode is None or render_mode in self.metadata["render_modes"]
         self.__render_mode = render_mode
 
@@ -335,7 +345,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.clear_dead_taxis = self.__single_value_config(clear_dead_taxis, bool, config.DEFAULT_CLEAR_DEAD_TAXIS)
 
         # setup domain map object
-        self.domain_map = DomainMap(domain_map or DEFAULT_MAP)
+        self.domain_map = DomainMap(self.__single_value_config(domain_map, list, DEFAULT_MAP))
 
         # pettingzoo required attributes
         self.possible_agents = [f'taxi_{i}' for i in range(self.num_taxis)]
@@ -404,6 +414,7 @@ class MultiTaxiEnv(ParallelEnv):
                                  if self.observation_type[taxi] != ObservationType.SYMBOLIC}
         show_heading = self.__single_value_config(show_taxi_heading_in_image_obs, bool,
                                                   config.DEFAULT_SHOW_TAXI_HEADING_IN_IMAGE_OBS)
+        render_side_panel = self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
         self.__renderer = None
         if observation_cell_size or self.render_mode in ['human', 'rgb_array']:
             from ..rendering import Renderer
@@ -412,11 +423,7 @@ class MultiTaxiEnv(ParallelEnv):
                      for cell_size in set(observation_cell_size.values())}
         self.__observation_renderers = {taxi: renderers[cell_size] for taxi, cell_size in observation_cell_size.items()}
         if self.render_mode in ['human', 'rgb_array']:
-            self.__renderer = Renderer(
-                self,
-                render_cell_size,
-                side_panel=self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
-            )
+            self.__renderer = Renderer(self, render_cell_size, side_panel=render_side_panel)
 
         # initialize observation type specific configurations
         self.can_see_other_taxi_info = {  # other taxis info used only if symbolic observation is required
@@ -753,8 +760,7 @@ class MultiTaxiEnv(ParallelEnv):
         if value is None:
             return default_value
 
-        if isinstance(value, np.generic):
-            value = value.item()
+        value = _copy_to_python(value)
 
         if issubclass(value_type, Enum):
             return value_type(value)
@@ -763,6 +769,8 @@ class MultiTaxiEnv(ParallelEnv):
         is_valid_infinity = isinstance(value, float) and value == default_value == float('inf')
         if not isinstance(value, value_type) and not is_valid_infinity:
             raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
+        if value_type is int and value < 0:
+            raise ValueError(f'bad config value {value!r}. must not be negative')
 
         return value
 

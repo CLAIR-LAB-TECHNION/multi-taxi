@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from multi_taxi import multi_taxi_v0, Action
-from multi_taxi.utils.stochastic_action_function import StochasticActionFunction
+from multi_taxi.utils.stochastic_action_function import JointStochasticActionFunction, StochasticActionFunction
 
 
 @pytest.mark.parametrize('probs', [
@@ -13,6 +13,14 @@ from multi_taxi.utils.stochastic_action_function import StochasticActionFunction
 def test_sum_off_by_rounding_can_be_sampled(probs):
     func = StochasticActionFunction({'north': probs})
     assert {func('north') for _ in range(500)} == set(probs)
+    assert sum(func.get_actions_probs('north').values()) == pytest.approx(1, abs=1e-15)
+
+
+def test_small_float32_joint_probability_is_not_zero():
+    probs = dict(zip(['south', 'north'], np.float32([1e-10, 1])))
+    func = JointStochasticActionFunction({taxi: {'north': probs} for taxi in range(5)})
+    joint_action, prob = next(func.iterate_possible_actions(dict.fromkeys(range(5), 'north')))
+    assert set(joint_action.values()) == {'south'} and prob > 0
 
 
 @pytest.mark.parametrize('east', [0.2, 0.300001])  # np.allclose allows the second by default

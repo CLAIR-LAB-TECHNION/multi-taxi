@@ -8,7 +8,7 @@ class SingleTaxiWrapper(gymnasium.Env):
 
     def __init__(self, env):
         # assert single agent environment
-        assert len(env.possible_agents) == 1
+        assert len(env.possible_agents) == 1, 'the environment must have exactly one taxi'
 
         self._env = env
         self._taxi = env.possible_agents[0]
