@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from multi_taxi import multi_taxi_v0
+from multi_taxi.env import config
 
 
 @pytest.mark.parametrize('parameter, value, expected', [
@@ -22,12 +23,19 @@ def test_accepted_config_values(parameter, value, expected):
     ('num_taxis', 1.0, TypeError),  # a float equal to the default
     ('num_taxis', float('inf'), TypeError),  # the default is finite
     ('max_fuel', 5.0, TypeError),  # only an infinite float is valid
+    ('max_capacity', 5.0, TypeError),  # checked even though pickup_only ignores it
     ('pickup_order', (0,), TypeError),
     ('fuel_type', 'X', ValueError),
 ])
 def test_rejected_config_values(parameter, value, error):
     with pytest.raises(error, match=re.escape(repr(value))):
-        multi_taxi_v0.parallel_env(**{parameter: value})
+        multi_taxi_v0.parallel_env(**{'pickup_only': True, parameter: value})
+
+
+def test_default_pickup_only_rewards(monkeypatch):
+    rewards = multi_taxi_v0.parallel_env(pickup_only=True).unwrapped.reward_table
+    monkeypatch.setattr(config, 'DEFAULT_PICKUP_ONLY', True)
+    assert multi_taxi_v0.parallel_env().unwrapped.reward_table == rewards
 
 
 def test_numpy_initial_seed():
