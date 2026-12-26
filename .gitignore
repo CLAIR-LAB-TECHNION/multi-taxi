@@ -280,6 +280,7 @@ celerybeat.pid
 env/
 venv/
 ENV/
+!multi_taxi/env/
 env.bak/
 venv.bak/
 
