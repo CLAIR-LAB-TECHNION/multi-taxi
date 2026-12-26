@@ -12,6 +12,7 @@
 
 ## Don't
 - Don't use em-dashes, semicolons, or unnecessary colons in documentation.
+- When implementing standard interfaces for well eatablished libraries, e.g., Gymnasium API functions, don't guess how it should be implemented. Always look up examples online of how other well-known packages inplement these interfaces and adapt their methodologies to this repo.
 
 ## Documentation
 - Document a change once, in the docstring of the API it changes.
