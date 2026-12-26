@@ -8,33 +8,19 @@ class OrderEnforcingParallelWrapper(BaseParallelWrapper):
         self._has_reset = False
         super().__init__(env)
 
-    def __getattr__(self, value):
-        if value == "observation_spaces":
-            raise AttributeError(
-                "The base environment does not have an possible_agents attribute. Use the environments "
-                "`observation_space` method instead"
-            )
-        elif value == "action_spaces":
-            raise AttributeError(
-                "The base environment does not have an possible_agents attribute. Use the environments `action_space` "
-                "method instead"
-            )
-        else:
-            return super().__getattr__(value)
-
     def render(self):
         if not self._has_reset:
             EnvLogger.error_render_before_reset()
         else:
             return self.env.render()
 
-    def step(self, action):
+    def step(self, actions):
         if not self._has_reset:
             EnvLogger.error_step_before_reset()
         elif not self.agents:
             EnvLogger.warn_step_after_terminated_truncated()
         else:
-            return super().step(action)
+            return super().step(actions)
 
     def state(self):
         if not self._has_reset:
