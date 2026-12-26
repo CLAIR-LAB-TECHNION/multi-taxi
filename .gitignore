@@ -1,7 +1,3 @@
-# CUSTOM
-.idea
-
-
 # Created by https://www.toptal.com/developers/gitignore/api/python,jupyternotebooks,pycharm+all,macos,windows,linux,visualstudiocode
 # Edit at https://www.toptal.com/developers/gitignore?templates=python,jupyternotebooks,pycharm+all,macos,windows,linux,visualstudiocode
 
@@ -370,3 +366,7 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/python,jupyternotebooks,pycharm+all,macos,windows,linux,visualstudiocode
+
+# CUSTOM
+.idea
+!multi_taxi/env/
