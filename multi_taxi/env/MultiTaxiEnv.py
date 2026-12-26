@@ -768,8 +768,9 @@ class MultiTaxiEnv(ParallelEnv):
     @staticmethod
     def __place_fixed_locations(locations, fixed_locations, distinct):
         for i, loc in zip(range(len(locations)), fixed_locations):
+            loc = tuple(map(operator.index, loc))
             for j in range(i + 1, len(locations)):
-                if distinct and tuple(locations[j]) == loc:
+                if distinct and locations[j] == loc:
                     locations[j] = locations[i]  # swap, so that the random locations stay distinct
             locations[i] = loc
 
