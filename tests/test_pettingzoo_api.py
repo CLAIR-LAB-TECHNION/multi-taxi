@@ -43,6 +43,9 @@ def test_fixed_locations_aec_api():
     assert [p.destination for p in state.passengers] == [(4, 0), (4, 3)]
     assert [t.location for t in state.taxis] == [(2, 2)]
     np.testing.assert_equal(env.last()[0], env.unwrapped.observe_all()['taxi_0'])
+    with pytest.raises(AssertionError):
+        list(env.agent_iter(2))  # without a step
+    api_test(env, num_cycles=1)
 
 
 def test_set_state_restarts_aec_env():
