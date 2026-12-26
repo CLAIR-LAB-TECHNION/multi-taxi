@@ -37,6 +37,13 @@ def test_gymnasium_check_env(monkeypatch):
     assert not pygame.display.get_init()
 
 
+def test_gym_env_arguments():
+    env = single_taxi_v0.gym_env(3, num_taxis=1)
+    assert len(env.reset()[0]) == len(single_taxi_v0.gym_env(num_passengers=3).reset()[0])
+    with pytest.raises(AssertionError, match='exactly one taxi'):
+        single_taxi_v0.gym_env(num_taxis=2)
+
+
 def test_gym_env_np_random():
     env = single_taxi_v0.gym_env()
     env.reset(seed=42)
