@@ -45,7 +45,9 @@ def test_gym_env_arguments():
 
 
 def test_gym_env_np_random():
-    env = single_taxi_v0.gym_env()
+    env = single_taxi_v0.gym_env(initial_seed=7)
+    assert env.np_random_seed == 7
+
     env.reset(seed=42)
     rng_state = env.np_random.bit_generator.state
     assert env.np_random_seed == 42
@@ -112,7 +114,7 @@ def test_fixed_locations_inside_and_around_gym_env():
 
 
 def test_gym_env_passes_reset_options_as_given(monkeypatch):
-    monkeypatch.setattr(MultiTaxiEnv, 'reset', lambda self, seed, options: ({'taxi_0': options}, {'taxi_0': {}}))
+    monkeypatch.setattr(MultiTaxiEnv, 'reset', lambda self, options: ({'taxi_0': options}, {'taxi_0': {}}))
     assert single_taxi_v0.gym_env().reset(options={'a': 1})[0] == {'a': 1}
     with pytest.raises(TypeError):  # keyword-only, unlike PettingZoo's `reset`
         single_taxi_v0.gym_env().reset(42)

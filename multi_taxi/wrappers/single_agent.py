@@ -17,6 +17,7 @@ class SingleTaxiWrapper(gymnasium.Env):
         self.action_space = env.action_space(self._taxi)
         self.observation_space = env.observation_space(self._taxi)
         self.domain_map = env.unwrapped.domain_map
+        self._np_random_seed = env.unwrapped._np_random_seed
 
     @property
     def _np_random(self):  # `gymnasium.Env.np_random` reads and sets the simulation's generator through this
@@ -26,16 +27,9 @@ class SingleTaxiWrapper(gymnasium.Env):
     def _np_random(self, np_random):
         self._env.unwrapped._np_random = np_random
 
-    @property
-    def _np_random_seed(self):
-        return self._env.unwrapped._np_random_seed
-
-    @_np_random_seed.setter
-    def _np_random_seed(self, seed):
-        self._env.unwrapped._np_random_seed = seed
-
     def reset(self, *, seed=None, options=None):
-        observations, infos = self._env.reset(seed=seed, options=options)
+        super().reset(seed=seed)
+        observations, infos = self._env.reset(options=options)
         return observations[self._taxi], infos[self._taxi]
 
     def step(self, action):
