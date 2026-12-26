@@ -28,3 +28,11 @@ def test_accepted_config_values(parameter, value, expected):
 def test_rejected_config_values(parameter, value, error):
     with pytest.raises(error, match=re.escape(repr(value))):
         multi_taxi_v0.parallel_env(**{parameter: value})
+
+
+def test_numpy_initial_seed():
+    env = multi_taxi_v0.parallel_env(num_passengers=5, initial_seed=np.int64(42))
+    env.reset()
+    state = env.state()
+    env.reset(seed=42)
+    assert env.state() == state
