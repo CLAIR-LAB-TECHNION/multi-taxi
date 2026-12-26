@@ -464,7 +464,8 @@ class MultiTaxiEnv(ParallelEnv):
         """
         `options` can hold `taxi_locations`, `passenger_locations` and `passenger_destinations`, each a list of
         (row, col) tuples for the first taxis or passengers. these are used as given, even if the `distinct_*` and
-        `allow_*_on_reset` arguments forbid them. all other locations are random and follow those arguments.
+        `allow_*_on_reset` arguments forbid them, but each must be a free cell of the map. all other
+        locations are random and follow those arguments.
         """
         # set seed if given
         if seed is not None:
@@ -765,10 +766,11 @@ class MultiTaxiEnv(ParallelEnv):
 
         return value
 
-    @staticmethod
-    def __place_fixed_locations(locations, fixed_locations, distinct):
+    def __place_fixed_locations(self, locations, fixed_locations, distinct):
         for i, loc in zip(range(len(locations)), fixed_locations):
             loc = tuple(map(operator.index, loc))
+            if not self.domain_map.is_free(loc):
+                raise ValueError(f'fixed location {loc} is not a free cell of the map')
             for j in range(i + 1, len(locations)):
                 if distinct and locations[j] == loc:
                     locations[j] = locations[i]  # swap, so that the random locations stay distinct
