@@ -440,7 +440,7 @@ def test_generic_pickup_takes_lowest_allowed_id_until_full():
 ])
 def test_dropoff_away_from_destination(config, event, reward):
     env = single_taxi_v0.gym_env(**config)
-    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)],
+    env.reset(options={'taxi_locations': [(4, 6)], 'passenger_locations': [(4, 6)],
                        'passenger_destinations': [(2, 3)]})  # 5 cells away
     env.step(4)  # pickup
     _, actual_reward, _, _, info = env.step(5)  # dropoff

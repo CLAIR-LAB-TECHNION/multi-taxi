@@ -1,6 +1,6 @@
 import pytest
 
-from multi_taxi import single_taxi_v0
+from multi_taxi import single_taxi_v0, Event
 
 
 @pytest.mark.parametrize('action, dropoff_order, p0_arrived, p2_at_destination, arrived, riders', [
@@ -26,7 +26,7 @@ def test_dropoff_order(action, dropoff_order, p0_arrived, p2_at_destination, arr
         p0.location = (2, 2)
     p1.destination = (0, 0)
     p2.destination = (0, 0) if p2_at_destination else (3, 3)
-    for p in (p1, p2):
+    for p in (p2, p1):  # boarding order must not matter
         p.location = taxi.location
         taxi.pick_up(p)
     env.unwrapped.set_state(s)
@@ -34,5 +34,7 @@ def test_dropoff_order(action, dropoff_order, p0_arrived, p2_at_destination, arr
     info = env.step(env.unwrapped.get_action_map()[action])[-1]
     s = env.state()
     assert info['dropoff_success'] == (riders != {1, 2})
+    assert info.get('dropped_passenger_at_destination') == (1 in arrived if info['dropoff_success'] else None)
+    assert (Event.FINAL_DROPOFF in info['events']) == (1 in arrived)
     assert {p.id for p in s.passengers if p.arrived} == arrived
     assert {p.id for p in s.taxis[0].passengers} == riders
