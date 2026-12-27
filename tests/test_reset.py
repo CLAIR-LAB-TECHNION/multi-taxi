@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from multi_taxi import maps, multi_taxi_v0
+from multi_taxi.utils.types import FuelType
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
                                  FixedTaxiStartLocationsWrapper)
 
@@ -123,3 +124,14 @@ def test_fuel_station_at_sampled_location():
     domain_map = multi_taxi_v0.parallel_env(domain_map=['+-+', '|F|', '+-+']).unwrapped.domain_map
     location, = domain_map.sample_free_locations(1)
     assert domain_map.fuel_station_at_location(location).location == (0, 0)
+
+
+def test_fuel_station_at_location_given_as_list():
+    domain_map = multi_taxi_v0.parallel_env(domain_map=['+-+', '|F|', '+-+']).unwrapped.domain_map
+    assert domain_map.fuel_station_at_location([0, 0]).location == (0, 0)
+
+
+def test_fuel_station_cannot_be_edited():
+    domain_map = multi_taxi_v0.parallel_env(domain_map=['+-+', '|F|', '+-+']).unwrapped.domain_map
+    with pytest.raises(AttributeError):
+        domain_map.fuel_station_at_location((0, 0)).fuel_type = FuelType.GAS

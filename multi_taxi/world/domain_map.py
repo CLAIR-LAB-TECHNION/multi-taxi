@@ -96,7 +96,7 @@ class DomainMap:
         return location in self.__fuel_stations and fuel_type == self.__fuel_stations[location].fuel_type
 
     def fuel_station_at_location(self, location):
-        return self.__fuel_stations.get(location)
+        return self.__fuel_stations.get(tuple(location))
 
     def __str__(self):
         return '\n'.join(self.__domain_map)
@@ -183,20 +183,9 @@ class Location(namedtuple('Location', 'row col')):
         return [self.next_row(), self.prev_row(), self.next_col(), self.prev_col()]
 
 
-class FuelStation:
-    def __init__(self, location, fuel_type: FuelType):
-        self.location = Location(*location)  # assert tuple type for immutability
-        self.fuel_type = fuel_type
-
+class FuelStation(namedtuple('FuelStation', 'location fuel_type')):
     def __str__(self):
         return f'{self.fuel_type.name} station at {self.location}'
-
-    def __hash__(self):
-        return hash((self.location, self.fuel_type.value))
-
-    def __eq__(self, other):
-        return (isinstance(other, FuelStation) and other.location == self.location and
-                other.fuel_type == self.fuel_type)
 
 
 class Obstacle(ABC):
