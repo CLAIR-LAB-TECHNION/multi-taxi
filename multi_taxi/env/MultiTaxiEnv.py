@@ -24,14 +24,6 @@ DESTINATION_RENDERING_CHAR = 'D'
 PerTaxiValue = lambda t: Union[t, List[t]]
 
 
-def _copy_to_python(value):
-    if isinstance(value, list):
-        return [_copy_to_python(v) for v in value]
-    if isinstance(value, dict):
-        return {_copy_to_python(k): _copy_to_python(v) for k, v in value.items()}
-    return value.item() if isinstance(value, np.generic) else value
-
-
 class MultiTaxiEnv(ParallelEnv):
     """
     The Taxi Problem
@@ -199,15 +191,14 @@ class MultiTaxiEnv(ParallelEnv):
         configurations that are a single value will be used for all taxis. Any configuration, including specific taxi
         configurations (i.e., values within a given list of configurations) may be replaced with `None` to use the
         default configuration. Configuration defaults can be found in `multi_taxi.env.config`.
-        Lists and dictionaries are copied. A NumPy scalar, also inside them, is replaced with the Python value it holds.
-        A negative integer raises a `ValueError`. `fuel_type` and `observation_type` also accept the
+        A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
         string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
         `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
             num_passengers: the number of passengers to drive in the environment.
-            domain_map: array of strings representing the environment map with special characters for taxis initialized
+            domain_map: list of strings representing the environment map with special characters for taxis initialized
                         spots and fuel stations(see `multi_taxi.world.maps.DEFAULT_MAP`).
             pickup_only: simplifies the problem to only pick up all passengers, without needing dropping them off.
             pickup_order: a list of passenger IDs (zero-indexed) that enforces the order in which these passengers can
@@ -760,17 +751,17 @@ class MultiTaxiEnv(ParallelEnv):
         if value is None:
             return default_value
 
-        value = _copy_to_python(value)
+        if isinstance(value, np.generic):
+            value = value.item()
 
         if issubclass(value_type, Enum):
             return value_type(value)
 
         # infinity is a float, but is valid for integer configurations that are infinite by default
         is_valid_infinity = isinstance(value, float) and value == default_value == float('inf')
-        if not isinstance(value, value_type) and not is_valid_infinity:
+        is_bool_as_int = value_type is int and isinstance(value, bool)  # `bool` is a subclass of `int`
+        if is_bool_as_int or not isinstance(value, value_type) and not is_valid_infinity:
             raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
-        if value_type is int and value < 0:
-            raise ValueError(f'bad config value {value!r}. must not be negative')
 
         return value
 

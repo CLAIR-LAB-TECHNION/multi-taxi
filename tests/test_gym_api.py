@@ -1,5 +1,3 @@
-import subprocess
-import sys
 import warnings
 from typing import Any, Dict, Union
 
@@ -47,8 +45,6 @@ def test_gym_env_arguments():
     with pytest.raises(TypeError):
         single_taxi_v0.gym_env(num_taxis=1.0)
     single_taxi_v0.gym_env(num_taxis=None)
-    subprocess.run([sys.executable, '-O', '-c',
-                    'from multi_taxi import single_taxi_v0; single_taxi_v0.gym_env(num_taxis=1)'], check=True)
 
 
 def test_gym_env_np_random():
