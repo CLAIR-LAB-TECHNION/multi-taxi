@@ -984,7 +984,7 @@ class Renderer:
         y['order'] = y['dest'] + 1.0 * rh + 7 * cw + 0.4 * rh
         gap = round(0.4 * rh)
         if has_order:  # the PICK DROP header may reach into the gap or the padding after its column
-            after = gap if self.cp > 1 else PAD
+            after = min(gap, PAD) if self.cp > 1 else PAD
             y['end'] = y['order'] + max(2.0 * rh, font(self.hpx).getlength('PICK DROP') + 2 - after)
         else:
             y['end'] = y['order']

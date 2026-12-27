@@ -385,9 +385,10 @@ def test_number_sprite_caches_are_bounded():
     assert pill_sprite.cache_info().currsize < 600 and text_sprite.cache_info().currsize < 600
 
 
-def test_panel_headers_end_before_the_next_column():
-    env = multi_taxi_v0.parallel_env(num_taxis=6, num_passengers=7, pickup_order=[0, 1], render_mode='rgb_array',
-                                     render_cell_size=16, render_side_panel=True)
+@pytest.mark.parametrize('num_passengers, cell_size', [(7, 16), (30, 80)])
+def test_panel_headers_end_before_the_next_column(num_passengers, cell_size):
+    env = multi_taxi_v0.parallel_env(num_taxis=6, num_passengers=num_passengers, pickup_order=[0, 1],
+                                     render_mode='rgb_array', render_cell_size=cell_size, render_side_panel=True)
     env.reset(seed=0)
     frame = env.render()
     renderer = env.unwrapped._MultiTaxiEnv__renderer
