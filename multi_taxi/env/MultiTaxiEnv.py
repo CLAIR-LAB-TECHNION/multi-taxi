@@ -194,6 +194,8 @@ class MultiTaxiEnv(ParallelEnv):
         A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
         string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
         `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
+        `num_taxis` must be at least 1. `num_passengers`, `max_steps`, `max_capacity`, `max_fuel` and `field_of_view`
+        cannot be negative.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
@@ -427,6 +429,8 @@ class MultiTaxiEnv(ParallelEnv):
             k: fov if self.observation_type[k] in [ObservationType.IMAGE, ObservationType.MIXED] else 0
             for k, fov in self.__per_taxi_single_or_list(field_of_view, int, config.DEFAULT_FIELD_OF_VIEW).items()
         }
+
+        self._check_int_field_values()
 
         # useful value to check if fuel and timestep considerations are required
         self.infinite_fuel = {taxi: f == float('inf') for taxi, f in self.max_fuel.items()}
@@ -765,6 +769,20 @@ class MultiTaxiEnv(ParallelEnv):
             raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
 
         return value
+
+    def _check_int_field_values(self):
+        if self.num_taxis < 1:
+            raise ValueError('`num_taxis` must be at least 1')
+        if self.num_passengers < 0:
+            raise ValueError('`num_passengers` cannot be negative')
+        if any(steps < 0 for steps in self.max_steps.values()):
+            raise ValueError('`max_steps` cannot be negative')
+        if any(capacity < 0 for capacity in self.max_capacity.values()):
+            raise ValueError('`max_capacity` cannot be negative')
+        if any(fuel < 0 for fuel in self.max_fuel.values()):
+            raise ValueError('`max_fuel` cannot be negative')
+        if any(fov is not None and fov < 0 for fov in self.field_of_view.values()):
+            raise ValueError('`field_of_view` cannot be negative')
 
     def __place_fixed_locations(self, locations, fixed_locations, distinct):
         for i, loc in zip(range(len(locations)), fixed_locations):
