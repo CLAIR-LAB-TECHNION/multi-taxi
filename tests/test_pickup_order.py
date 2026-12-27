@@ -7,6 +7,7 @@ def test_pickup_order_after_intermediate_dropoff():
     s = env.state()
     for p in s.passengers:
         p.location, p.destination = s.taxis[0].location, (-1, -1)
+    s.passengers.reverse()  # list order must not matter
     env.unwrapped.set_state(s)
 
     actions = env.unwrapped.get_action_map()

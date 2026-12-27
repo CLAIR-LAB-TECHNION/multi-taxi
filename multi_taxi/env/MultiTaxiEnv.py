@@ -1061,7 +1061,7 @@ class MultiTaxiEnv(ParallelEnv):
 
     def __pickup(self, taxi, passengers, action, infos, rewards):
         # candidates are all passengers by ID, or only the one named by a specific pickup
-        candidates = sorted(passengers, key=lambda passenger: passenger.id)
+        candidates = passengers = sorted(passengers, key=lambda passenger: passenger.id)
         if self.specify_passenger_pickup[taxi.name]:
             passenger_id = int(action.removeprefix(Action.PICKUP.value))
             candidates = [p for p in candidates if p.id == passenger_id]
