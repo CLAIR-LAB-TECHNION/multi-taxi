@@ -68,6 +68,15 @@ def test_gym_env_np_random():
     assert env.np_random_seed == -1
 
 
+def test_single_taxi_wrapper_shares_seed():
+    p_env = multi_taxi_v0.parallel_env()
+    env = SingleTaxiWrapper(p_env)
+    p_env.reset(seed=10)
+    assert env.np_random_seed == 10
+    env.reset(seed=12)
+    assert p_env.unwrapped._np_random_seed == 12
+
+
 def test_gym_env_metadata():
     env = single_taxi_v0.gym_env()
 
