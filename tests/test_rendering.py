@@ -14,7 +14,7 @@ from pettingzoo.test import render_test
 from multi_taxi import multi_taxi_v0, maps, FuelType
 from multi_taxi.env.MultiTaxiEnv import MultiTaxiEnv
 from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, PAD, PANEL, RANKS, TAXI_RGB, Renderer,
-                                           badge_sprite, car_sprite, desat, margin, own_space, pill_sprite, shade,
+                                           badge_sprite, car_sprite, desat, font, margin, own_space, pill_sprite, shade,
                                            stuck_sprite, text_sprite, tray_width)
 from multi_taxi.world.entities import COLORS, Passenger, Taxi
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
@@ -269,7 +269,8 @@ def test_panel_row_cache_ignores_rider_order():
     for location in env.unwrapped.domain_map.iter_free_locations():
         for entity in [taxi, *state.passengers]:
             entity.location = tuple(location)
-        env.unwrapped.set_state(state.copy())  # a copy rebuilds the riders set, as a step does
+        taxi.passengers.append(taxi.passengers.pop(0))
+        env.unwrapped.set_state(state.copy())
         env.render()
     assert len([key for key in env.unwrapped._MultiTaxiEnv__renderer.row_cache if key[0] == 't']) == 1
 
@@ -319,7 +320,7 @@ def test_fuel_gauge(cell_size, side_panel):
 def test_steps_in_shared_cell(num_taxis, shown):
     env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, domain_map=maps.SMALL_MAP, max_steps=20,
                                      render_mode='rgb_array')
-    env.reset(seed=0)
+    env.reset(options={'passenger_locations': [(0, 0)], 'passenger_destinations': [(0, 1)]})
     state = env.state()
     for taxi in state.taxis:
         taxi.location = (2, 2)
@@ -393,6 +394,22 @@ def test_panel_headers_end_before_the_next_column():
     headers = frame[PAD:PAD + round(1.2 * renderer.rh)]
     for x in renderer.col_x[1:] + [frame.shape[1] - 2]:  # every column after the first, and the right edge
         assert (headers[:, x:x + 2] == PANEL).all()
+
+
+@pytest.mark.parametrize('column', ['fuel_text', 'steps'])
+def test_panel_numbers_line_up_across_different_limits(column):
+    env = panel_env(num_taxis=2, max_fuel=[20, 100], max_steps=[20, 100])
+    env.reset(seed=0)
+    state = env.state()
+    for taxi in state.taxis:
+        taxi.fuel = taxi.remaining_steps = 7
+    env.unwrapped.set_state(state)
+    frame = env.render()
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    up_to_slash = round(4 * font(renderer.fpx).getlength('0'))
+    first, second = (frame[y:y + renderer.rh, round(x + renderer.xt[column]):][:, :up_to_slash]
+                     for x, y in renderer.taxi_xy)
+    assert np.array_equal(first, second)
 
 
 def test_pickup_only_panel_has_no_destination_header():

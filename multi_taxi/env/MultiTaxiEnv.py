@@ -194,13 +194,16 @@ class MultiTaxiEnv(ParallelEnv):
         A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
         string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
         `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
+        `num_taxis` must be at least 1. `num_passengers`, `max_steps`, `max_capacity`, `max_fuel` and `field_of_view`
+        cannot be negative.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
             num_passengers: the number of passengers to drive in the environment.
-            domain_map: array of strings representing the environment map with special characters for taxis initialized
+            domain_map: list of strings representing the environment map with special characters for taxis initialized
                         spots and fuel stations(see `multi_taxi.world.maps.DEFAULT_MAP`).
             pickup_only: simplifies the problem to only pick up all passengers, without needing dropping them off.
+                         `max_capacity`, `dropoff_order` and fixed passenger destinations then have no effect.
             pickup_order: a list of passenger IDs (zero-indexed) that enforces the order in which these passengers can
                           be picked up. Passengers not included in the list may be picked up at any time. For example,
                           if we have 3 passengers and a pickup order of [1, 0], then passenger 0 can only be picked up
@@ -301,6 +304,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.seed(self.__single_value_config(initial_seed, int, None))
 
         # set render mode
+        render_mode = self.__single_value_config(render_mode, str, None)
         assert render_mode is None or render_mode in self.metadata["render_modes"]
         self.__render_mode = render_mode
 
@@ -335,7 +339,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.clear_dead_taxis = self.__single_value_config(clear_dead_taxis, bool, config.DEFAULT_CLEAR_DEAD_TAXIS)
 
         # setup domain map object
-        self.domain_map = DomainMap(domain_map or DEFAULT_MAP)
+        self.domain_map = DomainMap(self.__single_value_config(domain_map, list, DEFAULT_MAP))
 
         # pettingzoo required attributes
         self.possible_agents = [f'taxi_{i}' for i in range(self.num_taxis)]
@@ -343,10 +347,10 @@ class MultiTaxiEnv(ParallelEnv):
 
         # initialize taxi configurations with argument or default value
         self.max_steps = self.__per_taxi_single_or_list(max_steps, int, config.DEFAULT_MAX_STEPS)
-        if not pickup_only:
-            self.max_capacity = self.__per_taxi_single_or_list(max_capacity, int, config.DEFAULT_MAX_CAPACITY)
-        else:
+        self.max_capacity = self.__per_taxi_single_or_list(max_capacity, int, config.DEFAULT_MAX_CAPACITY)
+        if self.pickup_only:
             self.max_capacity = self.__per_taxi_single_or_list(None, int, config.DEFAULT_MAX_CAPACITY)
+            self.dropoff_order = []
         self.max_fuel = self.__per_taxi_single_or_list(max_fuel, int, config.DEFAULT_MAX_FUEL)
         self.fuel_type = self.__per_taxi_single_or_list(fuel_type, FuelType, config.DEFAULT_FUEL_TYPE)
         self.has_standby_action = self.__per_taxi_single_or_list(has_standby_action, bool,
@@ -377,7 +381,7 @@ class MultiTaxiEnv(ParallelEnv):
                                                                         config.DEFAULT_SPECIFY_PASSENGER_DROPOFF)
 
         # default rewards table set according to "pickup only" setting
-        default_rt = PICKUP_ONLY_TAXI_ENVIRONMENT_REWARDS.copy() if pickup_only else TAXI_ENVIRONMENT_REWARDS.copy()
+        default_rt = (PICKUP_ONLY_TAXI_ENVIRONMENT_REWARDS if self.pickup_only else TAXI_ENVIRONMENT_REWARDS).copy()
 
         # set all custom reward tables for each agent
         custom_rt = self.__per_taxi_single_or_list(reward_table, dict, default_rt)
@@ -405,6 +409,7 @@ class MultiTaxiEnv(ParallelEnv):
                                  if self.observation_type[taxi] != ObservationType.SYMBOLIC}
         show_heading = self.__single_value_config(show_taxi_heading_in_image_obs, bool,
                                                   config.DEFAULT_SHOW_TAXI_HEADING_IN_IMAGE_OBS)
+        render_side_panel = self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
         self.__renderer = None
         if observation_cell_size or self.render_mode in ['human', 'rgb_array']:
             from ..rendering import Renderer
@@ -413,11 +418,7 @@ class MultiTaxiEnv(ParallelEnv):
                      for cell_size in set(observation_cell_size.values())}
         self.__observation_renderers = {taxi: renderers[cell_size] for taxi, cell_size in observation_cell_size.items()}
         if self.render_mode in ['human', 'rgb_array']:
-            self.__renderer = Renderer(
-                self,
-                render_cell_size,
-                side_panel=self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
-            )
+            self.__renderer = Renderer(self, render_cell_size, side_panel=render_side_panel)
 
         # initialize observation type specific configurations
         self.can_see_other_taxi_info = {  # other taxis info used only if symbolic observation is required
@@ -429,6 +430,8 @@ class MultiTaxiEnv(ParallelEnv):
             k: fov if self.observation_type[k] in [ObservationType.IMAGE, ObservationType.MIXED] else 0
             for k, fov in self.__per_taxi_single_or_list(field_of_view, int, config.DEFAULT_FIELD_OF_VIEW).items()
         }
+
+        self._check_int_field_values()
 
         # useful value to check if fuel and timestep considerations are required
         self.infinite_fuel = {taxi: f == float('inf') for taxi, f in self.max_fuel.items()}
@@ -762,10 +765,25 @@ class MultiTaxiEnv(ParallelEnv):
 
         # infinity is a float, but is valid for integer configurations that are infinite by default
         is_valid_infinity = isinstance(value, float) and value == default_value == float('inf')
-        if not isinstance(value, value_type) and not is_valid_infinity:
+        is_bool_as_int = value_type is int and isinstance(value, bool)  # `bool` is a subclass of `int`
+        if is_bool_as_int or not isinstance(value, value_type) and not is_valid_infinity:
             raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
 
         return value
+
+    def _check_int_field_values(self):
+        if self.num_taxis < 1:
+            raise ValueError('`num_taxis` must be at least 1')
+        if self.num_passengers < 0:
+            raise ValueError('`num_passengers` cannot be negative')
+        if any(steps < 0 for steps in self.max_steps.values()):
+            raise ValueError('`max_steps` cannot be negative')
+        if any(capacity < 0 for capacity in self.max_capacity.values()):
+            raise ValueError('`max_capacity` cannot be negative')
+        if any(fuel < 0 for fuel in self.max_fuel.values()):
+            raise ValueError('`max_fuel` cannot be negative')
+        if any(fov is not None and fov < 0 for fov in self.field_of_view.values()):
+            raise ValueError('`field_of_view` cannot be negative')
 
     def __place_fixed_locations(self, locations, fixed_locations, distinct):
         for i, loc in zip(range(len(locations)), fixed_locations):
@@ -844,8 +862,9 @@ class MultiTaxiEnv(ParallelEnv):
             if not self.allow_arrived_passengers_on_reset:
                 start_locations, dest_locations = self.__fix_passenger_at_destination(start_locations, dest_locations)
 
+            self.__place_fixed_locations(dest_locations, fixed_destinations, self.distinct_passenger_dropoffs)
+
         self.__place_fixed_locations(start_locations, fixed_locations, self.distinct_passenger_initial_pickups)
-        self.__place_fixed_locations(dest_locations, fixed_destinations, self.distinct_passenger_dropoffs)
 
         passengers = Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
                                          [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
@@ -906,15 +925,9 @@ class MultiTaxiEnv(ParallelEnv):
             if action in {a.value for a in MOVE_ACTIONS}:
                 self.__move_taxi(taxi, action, infos, rewards)
             elif action.startswith(Action.PICKUP.value):
-                if self.specify_passenger_pickup[taxi.name]:
-                    self.__specific_pickup(taxi, new_state.passengers, action, infos, rewards)
-                else:
-                    self.__generic_pickup(taxi, new_state.passengers, infos, rewards)
+                self.__pickup(taxi, new_state.passengers, action, infos, rewards)
             elif action.startswith(Action.DROPOFF.value):
-                if self.specify_passenger_dropoff[taxi.name]:
-                    self.__specific_dropoff(taxi, new_state.passengers, action, infos, rewards)
-                else:
-                    self.__generic_dropoff(taxi, new_state.passengers, infos, rewards)
+                self.__dropoff(taxi, new_state.passengers, action, infos, rewards)
             elif action == Action.STANDBY.value:
                 self.__taxi_standby(taxi, infos, rewards)
             elif action == Action.ENGINE_ON.value:
@@ -1066,108 +1079,52 @@ class MultiTaxiEnv(ParallelEnv):
                 infos[taxi.name]['move_success'] = True
                 taxi.move(move_action)
 
-    def __specific_pickup(self, taxi, passengers, action, infos, rewards):
-        # assume pickup would fail and fix if success
-        infos[taxi.name]['pickup_success'] = False
-        if taxi.is_full:
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
-            return  # cannot add passenger. done with action
+    def __pickup(self, taxi, passengers, action, infos, rewards):
+        # candidates are all passengers by ID, or only the one named by a specific pickup
+        candidates = passengers = sorted(passengers, key=lambda passenger: passenger.id)
+        if self.specify_passenger_pickup[taxi.name]:
+            passenger_id = int(action.removeprefix(Action.PICKUP.value))
+            candidates = [p for p in candidates if p.id == passenger_id]
 
-        # get passenger id for pickup
-        passenger_id = int(action.removeprefix(Action.PICKUP.value))
-
-        for p in passengers:
-            if (p.id == passenger_id and p.location == taxi.location and
+        for p in candidates:
+            if (not taxi.is_full and p.location == taxi.location and
                     self.__passenger_can_be_picked_up(p, passengers)):
-                taxi.pick_up(p)
-                infos[taxi.name]['pickup_success'] = True
-                self.__add_reward(taxi.name, infos, rewards, Event.PICKUP)
-                return  # added specific passenger. done with action
-
-        if not infos[taxi.name]['pickup_success']:  # pickup did not succeed
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
-
-    def __generic_pickup(self, taxi, passengers, infos, rewards):
-        """
-        will pick up any passenger at the taxi's current location.
-        if multiple passengers exist at that location, multiple passengers
-        """
-
-        # assume pickup would fail and fix if success
-        infos[taxi.name]['pickup_success'] = False
-        if taxi.is_full:
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
-            return  # cannot add passenger. done with action
-
-        # sort passengers to ensure that we always pick up the passenger with the lowest ID
-        passengers = sorted(passengers, key=lambda passenger: passenger.id)
-
-        for p in passengers:
-            if p.location == taxi.location and self.__passenger_can_be_picked_up(p, passengers):
                 taxi.pick_up(p)
                 infos[taxi.name]['pickup_success'] = True
                 infos[taxi.name]['picked_up_passenger'] = p.id
                 self.__add_reward(taxi.name, infos, rewards, Event.PICKUP)
-                break
+                return
 
-        if not infos[taxi.name]['pickup_success']:  # pickup did not succeed
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
+        infos[taxi.name]['pickup_success'] = False
+        self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
 
-    def __specific_dropoff(self, taxi, passengers, action, infos, rewards):
-        # assume pickup would fail and fix if success
-        infos[taxi.name]['dropoff_success'] = False
+    def __dropoff(self, taxi, passengers, action, infos, rewards):
+        # candidates are all riders by ID, or only the one named by a specific dropoff
+        riders = sorted(taxi.passengers, key=lambda passenger: passenger.id)
+        if self.specify_passenger_dropoff[taxi.name]:
+            passenger_id = int(action.removeprefix(Action.DROPOFF.value))
+            riders = [p for p in riders if p.id == passenger_id]
 
-        # get passenger id for pickup
-        passenger_id = int(action.removeprefix(Action.DROPOFF.value))
-
-        for p in taxi.passengers:
-            if p.id == passenger_id:
-                if p.location == p.destination:  # final dropoff, only if allowed by the dropoff order
-                    if self.__passenger_can_be_dropped_off(p, passengers):
-                        taxi.drop_off(p)
-                        infos[taxi.name]['dropoff_success'] = True
-                        self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
-                        infos[taxi.name]['dropped_passenger_at_destination'] = True
-                elif not self.no_intermediate_dropoff:  # intermediate dropoff
+        infos[taxi.name]['dropoff_success'] = True
+        intermediate = None
+        for p in riders:
+            if p.location == p.destination:
+                if self.__passenger_can_be_dropped_off(p, passengers):  # allowed by the dropoff order
                     taxi.drop_off(p)
-                    infos[taxi.name]['dropoff_success'] = True
-                    infos[taxi.name]['dropped_passenger_at_destination'] = False
-                    self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
-                break  # passenger found. no need to continue
+                    infos[taxi.name]['dropped_passenger_at_destination'] = True
+                    self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
+                    return
+            elif intermediate is None:
+                intermediate = p
 
-        if not infos[taxi.name]['dropoff_success']:  # dropoff did not succeed
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
-
-    def __generic_dropoff(self, taxi, passengers, infos, rewards):
-        # dropoff will succeed as long as there are passengers to drop
-        infos[taxi.name]['dropoff_success'] = bool(taxi.passengers)
-
-        # if no passengers on the taxi, mark bad dropoff and continue
-        if not infos[taxi.name]['dropoff_success']:
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
+        if intermediate is not None and not self.no_intermediate_dropoff:
+            taxi.drop_off(intermediate)
+            infos[taxi.name]['dropped_passenger_at_destination'] = False
+            self.__intermediate_dropoff_reward(taxi.name, intermediate, infos, rewards)
             return
 
-        # sort passengers to ensure that we always drop off the passenger with the lowest ID
-        taxi_passengers_by_id = sorted(taxi.passengers, key=lambda passenger: passenger.id)
-
-        # assume intermediate dropoff and fix if final dropoff
-        infos[taxi.name]['dropped_passenger_at_destination'] = False
-        for p in taxi_passengers_by_id:
-            if p.location == p.destination and self.__passenger_can_be_dropped_off(p, passengers):
-                infos[taxi.name]['dropped_passenger_at_destination'] = True
-                taxi.drop_off(p)
-                self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
-                break
-
-        if not infos[taxi.name]['dropped_passenger_at_destination']:
-            # no passenger can be delivered. riders at their destination are blocked by the dropoff order
-            p = next((p for p in taxi_passengers_by_id if p.location != p.destination), None)
-            if self.no_intermediate_dropoff or p is None:  # bad dropoff action
-                infos[taxi.name]['dropoff_success'] = False  # dropoff failure
-                self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
-            else:  # intermediate dropoff of the lowest-ID passenger not at its destination
-                taxi.drop_off(p)
-                self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
+        infos[taxi.name]['dropoff_success'] = False
+        self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
 
     def __intermediate_dropoff_reward(self, taxi_name, passenger, infos, rewards):
         # if penalizing by distance, take the negative Manhattan distance from the destination as the reward

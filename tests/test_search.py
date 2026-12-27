@@ -4,9 +4,6 @@ import aidm.search.utils as utils
 from itertools import product
 
 from multi_taxi import multi_taxi_v0, maps, Action
-from .common import test_env_cfgs
-
-test_env_cfgs = {k: v for k, v in test_env_cfgs.items() if v.get('observation_type', 'symbolic') == 'symbolic'}
 
 
 class MultiTaxiProblem(GymnasiumProblemS):

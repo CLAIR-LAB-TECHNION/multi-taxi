@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from multi_taxi import multi_taxi_v0, Event
+from multi_taxi.env import config
 
 
 @pytest.mark.parametrize('parameter, value, expected', [
@@ -21,14 +22,48 @@ def test_accepted_config_values(parameter, value, expected):
 @pytest.mark.parametrize('parameter, value, error', [
     ('pickup_only', 0, TypeError),  # equal to the default
     ('num_taxis', 1.0, TypeError),  # a float equal to the default
+    ('num_taxis', True, TypeError),
     ('num_taxis', float('inf'), TypeError),  # the default is finite
     ('max_fuel', 5.0, TypeError),  # only an infinite float is valid
+    ('max_capacity', 5.0, TypeError),  # checked even though pickup_only ignores it
     ('pickup_order', (0,), TypeError),
     ('fuel_type', 'X', ValueError),
+    ('render_side_panel', 'yes', TypeError),  # has no effect without a pygame render mode
+    ('render_mode', 0, TypeError),
+    ('domain_map', (), TypeError),
 ])
 def test_rejected_config_values(parameter, value, error):
     with pytest.raises(error, match=re.escape(repr(value))):
-        multi_taxi_v0.parallel_env(**{parameter: value})
+        multi_taxi_v0.parallel_env(**{'pickup_only': True, parameter: value})
+
+
+def test_default_pickup_only_rewards(monkeypatch):
+    rewards = multi_taxi_v0.parallel_env(pickup_only=True).unwrapped.reward_table
+    monkeypatch.setattr(config, 'DEFAULT_PICKUP_ONLY', True)
+    assert multi_taxi_v0.parallel_env().unwrapped.reward_table == rewards
+
+
+def test_empty_domain_map_is_rejected():
+    with pytest.raises(AssertionError, match='domain map'):
+        multi_taxi_v0.parallel_env(domain_map=[])
+
+
+@pytest.mark.parametrize('config, message', [
+    ({'num_taxis': 0}, '`num_taxis` must be at least 1'),
+    ({'num_passengers': -1}, '`num_passengers` cannot be negative'),
+    ({'max_steps': -1}, '`max_steps` cannot be negative'),
+    ({'max_capacity': -1}, '`max_capacity` cannot be negative'),
+    ({'max_fuel': [5, -1], 'num_taxis': 2}, '`max_fuel` cannot be negative'),
+    ({'field_of_view': -1, 'observation_type': 'image'}, '`field_of_view` cannot be negative'),
+])
+def test_rejected_int_values(config, message):
+    with pytest.raises(ValueError, match=message):
+        multi_taxi_v0.parallel_env(**config)
+
+
+def test_accepted_zeros():
+    multi_taxi_v0.parallel_env(num_passengers=0, max_steps=0, max_capacity=0, max_fuel=0, field_of_view=0,
+                               observation_type='image')
 
 
 def test_numpy_initial_seed():

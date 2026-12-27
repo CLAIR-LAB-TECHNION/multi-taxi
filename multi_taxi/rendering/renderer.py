@@ -20,7 +20,7 @@ except ImportError as e:
     raise DependencyNotInstalled(f'{e.name} is not installed, run `pip install "multi-taxi[render]"`') from e
 
 SS = 4
-FONT = str(Path(__file__).parent / 'FiraCode-Bold.otf')
+FONT = str(Path(__file__).parent / 'NK57Monospace-ExtraBold.otf')  # by Ray Larabie, CC0 1.0
 INF = float('inf')
 
 TAXI_RGB = {'yellow': (250, 196, 42), 'red': (232, 70, 76), 'white': (244, 243, 238), 'green': (60, 186, 84),
@@ -159,7 +159,7 @@ def to_surface(img):
 
 @lru_cache(None)
 def font(px):
-    return ImageFont.truetype(FONT, px)
+    return ImageFont.truetype(FONT, round(0.9 * px))  # its capitals are taller than the layout expects
 
 
 def put_text(img, text, cx, cy, px, color):
@@ -964,11 +964,12 @@ class Renderer:
         # taxi entry columns, in pixels from the entry's left edge
         nf = max((len(f'{int(f)}/{int(f)}') for f in env.max_fuel.values() if f != INF), default=3)
         ns = max((len(f'{int(s)}/{int(s)}') for s in env.max_steps.values() if s != INF), default=5)
+        self.fuel_digits, self.steps_digits = nf // 2, ns // 2  # of the highest limit, so the slashes line up
         riders = max([1] + [min(4, c) for c in env.max_capacity.values()])
         self.hpx = max(9, int(rh * 0.42))
 
         def head(label):  # every column is at least as wide as its header and a gap
-            return font(self.hpx).getlength(label) + 0.3 * rh
+            return font(self.hpx).getlength(label) + 0.3 * rh + 1
 
         x = {'car': 0, 'fuel': max(2.0 * rh, 0.15 * rh + head('TAXI'))}
         x['fuel_text'] = x['fuel'] + 2.95 * rh
@@ -1310,12 +1311,11 @@ class Renderer:
             fill = gauge(bw, t.fuel, t.max_fuel)
             f.blit(fuel_bar_sprite(bw, round(rh * 0.3), t.fuel_type.value, fill),
                    (x + round(c['fuel'] + 0.8 * rh), y + round(rh * 0.35)))
-            n = len(str(int(t.max_fuel)))
-            self.text(f, f'{int(t.fuel):>{n}}/{int(t.max_fuel)}', x + c['fuel_text'], y + rh / 2, PANEL_TEXT)
+            self.text(f, f'{int(t.fuel):>{self.fuel_digits}}/{int(t.max_fuel)}', x + c['fuel_text'], y + rh / 2,
+                      PANEL_TEXT)
         if t.max_steps != INF:
             left = max(0, int(t.remaining_steps))
-            n = len(str(int(t.max_steps)))
-            self.text(f, f'{left:>{n}}/{int(t.max_steps)}', x + c['steps'], y + rh / 2,
+            self.text(f, f'{left:>{self.steps_digits}}/{int(t.max_steps)}', x + c['steps'], y + rh / 2,
                       PANEL_TEXT if left else (255, 120, 120))
 
     def taxi_row(self, t, kind, x0, y0):

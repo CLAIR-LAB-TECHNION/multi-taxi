@@ -29,3 +29,19 @@ def test_objective_reward_matches_outcome_when_taxi_dies(pickup_only, num_passen
         assert Event.FINAL_DROPOFF not in events
     assert (Event.OBJECTIVE in events) == achieved
     assert (Event.STUCK_WITHOUT_FUEL in events) != achieved
+
+
+def test_pickup_only_ignores_fixed_destination():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, pickup_only=True, passenger_fumble=True, max_fuel=[1, None])
+    env.reset(options={'taxi_locations': [(0, 0), (0, 1)], 'passenger_locations': [(0, 0)],
+                       'passenger_destinations': [(0, 1)]})
+    s = env.state()
+    s.taxis[0].pick_up(s.passengers[0])
+    env.unwrapped.set_state(s)
+
+    # taxi_0 dies on the fixed destination and drops its rider. taxi_1 picks it up on the next step
+    actions = {'taxi_0': env.unwrapped.get_action_map('taxi_0')['east'],
+               'taxi_1': env.unwrapped.get_action_map('taxi_1')['pickup']}
+    env.step(actions)
+    env.step(actions)
+    assert env.unwrapped.objective_achieved()

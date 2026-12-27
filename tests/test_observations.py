@@ -146,6 +146,11 @@ def test_order_observations():
         assert [obs[meanings.index(f'passenger_{i}_{order}_order')] for i in range(3)] == places
 
 
+def test_pickup_only_ignores_dropoff_order():
+    env = multi_taxi_v0.parallel_env(pickup_only=True, dropoff_order=[0])
+    assert 'passenger_0_dropoff_order' not in env.unwrapped.get_observation_meanings('taxi_0')
+
+
 def test_pickup_only_picked_up_observation():
     env = multi_taxi_v0.parallel_env(**test_env_cfgs['two_taxi_pickup_only'])
     obs, _ = env.reset()

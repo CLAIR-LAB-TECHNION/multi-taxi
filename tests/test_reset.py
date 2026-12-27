@@ -28,6 +28,15 @@ def test_no_passenger_starts_at_destination(num_passengers, distinct_pickups, di
             assert len({p.destination for p in passengers}) == num_passengers, seed
 
 
+def test_passenger_may_start_at_destination_if_allowed():
+    env = multi_taxi_v0.parallel_env(domain_map=['+---+', '| : |', '+---+'], allow_arrived_passengers_on_reset=True)
+    arrived = set()
+    for seed in range(20):
+        env.reset(seed=seed)
+        arrived.add(env.state().passengers[0].arrived)
+    assert arrived == {True, False}
+
+
 def test_only_collidable_taxis_start_collided():
     # 3 taxis in 2 cells, so every reset has a shared cell
     env = multi_taxi_v0.parallel_env(num_taxis=3, domain_map=['+---+', '| : |', '+---+'],
@@ -72,6 +81,7 @@ def test_random_locations_stay_distinct_from_fixed_ones(options):
         assert len({t.location for t in state.taxis}) == 3, seed
         assert len({p.location for p in state.passengers}) == 3, seed
         assert len({p.destination for p in state.passengers}) == 3, seed
+        assert (state.passengers[0].location, state.passengers[0].destination) == ((0, 0), (0, 1)), seed
 
 
 def test_random_taxi_avoids_fixed_ones_it_can_collide_with():

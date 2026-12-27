@@ -42,6 +42,9 @@ def test_gym_env_arguments():
     assert len(env.reset()[0]) == len(single_taxi_v0.gym_env(num_passengers=3).reset()[0])
     with pytest.raises(AssertionError, match='exactly one taxi'):
         single_taxi_v0.gym_env(num_taxis=2)
+    with pytest.raises(TypeError):
+        single_taxi_v0.gym_env(num_taxis=1.0)
+    single_taxi_v0.gym_env(num_taxis=None)
 
 
 def test_gym_env_np_random():
@@ -80,7 +83,7 @@ def test_gym_env_metadata():
 
 def test_gym_env_taxi_methods():
     p_env = multi_taxi_v0.parallel_env(num_taxis=1)
-    p_env.reset(seed=0)
+    p_env.reset(options={'taxi_locations': [(0, 0)]})
     env = SingleTaxiWrapper(p_env)
     state = env.state()
 
@@ -88,8 +91,9 @@ def test_gym_env_taxi_methods():
     assert env.get_observation_meanings() == p_env.get_observation_meanings('taxi_0')
 
     [transition] = env.state_action_transitions(state, 0)
-    [(_, *rets, prob)] = p_env.state_action_transitions(state, {'taxi_0': 0})
-    assert transition[1:] == (*(ret['taxi_0'] for ret in rets), prob)
+    [(new_state, *rets, prob)] = p_env.state_action_transitions(state, {'taxi_0': 0})
+    assert new_state != state
+    assert transition == (new_state, *(ret['taxi_0'] for ret in rets), prob)
 
     assert not env.objective_achieved() and not env.env_done()
     state.passengers[0].location = state.passengers[0].destination
@@ -384,7 +388,7 @@ def _check_returned_values(env: gym.Env, observation_space: spaces.Space, action
     action = action_space.sample()
     data = env.step(action)
 
-    assert len(data) == 5, "The `step()` method must return four values: obs, reward, terminated, truncated, info"
+    assert len(data) == 5, "The `step()` method must return five values: obs, reward, terminated, truncated, info"
 
     # Unpack
     obs, reward, terminated, truncated, info = data
