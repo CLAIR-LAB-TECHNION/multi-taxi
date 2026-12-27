@@ -964,6 +964,7 @@ class Renderer:
         # taxi entry columns, in pixels from the entry's left edge
         nf = max((len(f'{int(f)}/{int(f)}') for f in env.max_fuel.values() if f != INF), default=3)
         ns = max((len(f'{int(s)}/{int(s)}') for s in env.max_steps.values() if s != INF), default=5)
+        self.fuel_digits, self.steps_digits = nf // 2, ns // 2  # of the highest limit, so the slashes line up
         riders = max([1] + [min(4, c) for c in env.max_capacity.values()])
         self.hpx = max(9, int(rh * 0.42))
 
@@ -1310,12 +1311,11 @@ class Renderer:
             fill = gauge(bw, t.fuel, t.max_fuel)
             f.blit(fuel_bar_sprite(bw, round(rh * 0.3), t.fuel_type.value, fill),
                    (x + round(c['fuel'] + 0.8 * rh), y + round(rh * 0.35)))
-            n = len(str(int(t.max_fuel)))
-            self.text(f, f'{int(t.fuel):>{n}}/{int(t.max_fuel)}', x + c['fuel_text'], y + rh / 2, PANEL_TEXT)
+            self.text(f, f'{int(t.fuel):>{self.fuel_digits}}/{int(t.max_fuel)}', x + c['fuel_text'], y + rh / 2,
+                      PANEL_TEXT)
         if t.max_steps != INF:
             left = max(0, int(t.remaining_steps))
-            n = len(str(int(t.max_steps)))
-            self.text(f, f'{left:>{n}}/{int(t.max_steps)}', x + c['steps'], y + rh / 2,
+            self.text(f, f'{left:>{self.steps_digits}}/{int(t.max_steps)}', x + c['steps'], y + rh / 2,
                       PANEL_TEXT if left else (255, 120, 120))
 
     def taxi_row(self, t, kind, x0, y0):
