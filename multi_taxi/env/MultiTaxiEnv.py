@@ -905,15 +905,9 @@ class MultiTaxiEnv(ParallelEnv):
             if action in {a.value for a in MOVE_ACTIONS}:
                 self.__move_taxi(taxi, action, infos, rewards)
             elif action.startswith(Action.PICKUP.value):
-                if self.specify_passenger_pickup[taxi.name]:
-                    self.__specific_pickup(taxi, new_state.passengers, action, infos, rewards)
-                else:
-                    self.__generic_pickup(taxi, new_state.passengers, infos, rewards)
+                self.__pickup(taxi, new_state.passengers, action, infos, rewards)
             elif action.startswith(Action.DROPOFF.value):
-                if self.specify_passenger_dropoff[taxi.name]:
-                    self.__specific_dropoff(taxi, new_state.passengers, action, infos, rewards)
-                else:
-                    self.__generic_dropoff(taxi, new_state.passengers, infos, rewards)
+                self.__dropoff(taxi, new_state.passengers, action, infos, rewards)
             elif action == Action.STANDBY.value:
                 self.__taxi_standby(taxi, infos, rewards)
             elif action == Action.ENGINE_ON.value:
@@ -1065,108 +1059,52 @@ class MultiTaxiEnv(ParallelEnv):
                 infos[taxi.name]['move_success'] = True
                 taxi.move(move_action)
 
-    def __specific_pickup(self, taxi, passengers, action, infos, rewards):
-        # assume pickup would fail and fix if success
-        infos[taxi.name]['pickup_success'] = False
-        if taxi.is_full:
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
-            return  # cannot add passenger. done with action
+    def __pickup(self, taxi, passengers, action, infos, rewards):
+        # candidates are all passengers by ID, or only the one named by a specific pickup
+        candidates = passengers = sorted(passengers, key=lambda passenger: passenger.id)
+        if self.specify_passenger_pickup[taxi.name]:
+            passenger_id = int(action.removeprefix(Action.PICKUP.value))
+            candidates = [p for p in candidates if p.id == passenger_id]
 
-        # get passenger id for pickup
-        passenger_id = int(action.removeprefix(Action.PICKUP.value))
-
-        for p in passengers:
-            if (p.id == passenger_id and p.location == taxi.location and
+        for p in candidates:
+            if (not taxi.is_full and p.location == taxi.location and
                     self.__passenger_can_be_picked_up(p, passengers)):
-                taxi.pick_up(p)
-                infos[taxi.name]['pickup_success'] = True
-                self.__add_reward(taxi.name, infos, rewards, Event.PICKUP)
-                return  # added specific passenger. done with action
-
-        if not infos[taxi.name]['pickup_success']:  # pickup did not succeed
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
-
-    def __generic_pickup(self, taxi, passengers, infos, rewards):
-        """
-        will pick up any passenger at the taxi's current location.
-        if multiple passengers exist at that location, multiple passengers
-        """
-
-        # assume pickup would fail and fix if success
-        infos[taxi.name]['pickup_success'] = False
-        if taxi.is_full:
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
-            return  # cannot add passenger. done with action
-
-        # sort passengers to ensure that we always pick up the passenger with the lowest ID
-        passengers = sorted(passengers, key=lambda passenger: passenger.id)
-
-        for p in passengers:
-            if p.location == taxi.location and self.__passenger_can_be_picked_up(p, passengers):
                 taxi.pick_up(p)
                 infos[taxi.name]['pickup_success'] = True
                 infos[taxi.name]['picked_up_passenger'] = p.id
                 self.__add_reward(taxi.name, infos, rewards, Event.PICKUP)
-                break
+                return
 
-        if not infos[taxi.name]['pickup_success']:  # pickup did not succeed
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
+        infos[taxi.name]['pickup_success'] = False
+        self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
 
-    def __specific_dropoff(self, taxi, passengers, action, infos, rewards):
-        # assume pickup would fail and fix if success
-        infos[taxi.name]['dropoff_success'] = False
+    def __dropoff(self, taxi, passengers, action, infos, rewards):
+        # candidates are all riders by ID, or only the one named by a specific dropoff
+        riders = sorted(taxi.passengers, key=lambda passenger: passenger.id)
+        if self.specify_passenger_dropoff[taxi.name]:
+            passenger_id = int(action.removeprefix(Action.DROPOFF.value))
+            riders = [p for p in riders if p.id == passenger_id]
 
-        # get passenger id for pickup
-        passenger_id = int(action.removeprefix(Action.DROPOFF.value))
-
-        for p in taxi.passengers:
-            if p.id == passenger_id:
-                if p.location == p.destination:  # final dropoff, only if allowed by the dropoff order
-                    if self.__passenger_can_be_dropped_off(p, passengers):
-                        taxi.drop_off(p)
-                        infos[taxi.name]['dropoff_success'] = True
-                        self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
-                        infos[taxi.name]['dropped_passenger_at_destination'] = True
-                elif not self.no_intermediate_dropoff:  # intermediate dropoff
+        infos[taxi.name]['dropoff_success'] = True
+        intermediate = None
+        for p in riders:
+            if p.location == p.destination:
+                if self.__passenger_can_be_dropped_off(p, passengers):  # allowed by the dropoff order
                     taxi.drop_off(p)
-                    infos[taxi.name]['dropoff_success'] = True
-                    infos[taxi.name]['dropped_passenger_at_destination'] = False
-                    self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
-                break  # passenger found. no need to continue
+                    infos[taxi.name]['dropped_passenger_at_destination'] = True
+                    self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
+                    return
+            elif intermediate is None:
+                intermediate = p
 
-        if not infos[taxi.name]['dropoff_success']:  # dropoff did not succeed
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
-
-    def __generic_dropoff(self, taxi, passengers, infos, rewards):
-        # dropoff will succeed as long as there are passengers to drop
-        infos[taxi.name]['dropoff_success'] = bool(taxi.passengers)
-
-        # if no passengers on the taxi, mark bad dropoff and continue
-        if not infos[taxi.name]['dropoff_success']:
-            self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
+        if intermediate is not None and not self.no_intermediate_dropoff:
+            taxi.drop_off(intermediate)
+            infos[taxi.name]['dropped_passenger_at_destination'] = False
+            self.__intermediate_dropoff_reward(taxi.name, intermediate, infos, rewards)
             return
 
-        # sort passengers to ensure that we always drop off the passenger with the lowest ID
-        taxi_passengers_by_id = sorted(taxi.passengers, key=lambda passenger: passenger.id)
-
-        # assume intermediate dropoff and fix if final dropoff
-        infos[taxi.name]['dropped_passenger_at_destination'] = False
-        for p in taxi_passengers_by_id:
-            if p.location == p.destination and self.__passenger_can_be_dropped_off(p, passengers):
-                infos[taxi.name]['dropped_passenger_at_destination'] = True
-                taxi.drop_off(p)
-                self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)
-                break
-
-        if not infos[taxi.name]['dropped_passenger_at_destination']:
-            # no passenger can be delivered. riders at their destination are blocked by the dropoff order
-            p = next((p for p in taxi_passengers_by_id if p.location != p.destination), None)
-            if self.no_intermediate_dropoff or p is None:  # bad dropoff action
-                infos[taxi.name]['dropoff_success'] = False  # dropoff failure
-                self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
-            else:  # intermediate dropoff of the lowest-ID passenger not at its destination
-                taxi.drop_off(p)
-                self.__intermediate_dropoff_reward(taxi.name, p, infos, rewards)
+        infos[taxi.name]['dropoff_success'] = False
+        self.__add_reward(taxi.name, infos, rewards, Event.BAD_DROPOFF)
 
     def __intermediate_dropoff_reward(self, taxi_name, passenger, infos, rewards):
         # if penalizing by distance, take the negative Manhattan distance from the destination as the reward
