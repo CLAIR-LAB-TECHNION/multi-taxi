@@ -62,10 +62,10 @@ class StochasticActionFunction:
                         perform the 'east' action and a 15% chance to perform 'west' action instead of the given
                         north/south action. All other actions are performed as as expected.
         """
-        self.probs_dict = probs_dict
+        self.probs_dict = {}
 
         # iterate all actions to check the conditional distributions' validity.
-        for action in self.probs_dict:
+        for action in probs_dict:
 
             # list conditional probabilities for `action`
             action_probs = list(probs_dict[action].values())
@@ -76,10 +76,13 @@ class StochasticActionFunction:
                                  f'values must be in [0, 1], but got {probs_dict[action]}')
 
             # check that the sum is 1 within float32 rounding, which was at most 3.6e-7 in tables of up to 50 outcomes
-            probs_sum = np.sum(action_probs)
+            probs_sum = np.sum(action_probs, dtype=float)
             if not np.allclose(probs_sum, 1, rtol=0, atol=5e-7):
                 raise ValueError(f'Bad probability distribution for action {action}: '
                                  f'sum of probabilities is not 1: sum({probs_dict[action]}) = {probs_sum}')
+
+            # rng.choice is stricter about the sum
+            self.probs_dict[action] = {outcome: float(p / probs_sum) for outcome, p in probs_dict[action].items()}
 
     def __call__(self, chosen_action, rng=np.random):
         """
@@ -91,10 +94,6 @@ class StochasticActionFunction:
 
         # create a sequence of possible actions and corresponding probabilities.
         possible_actions, action_probs = zip(*possible_actions_dict.items())
-
-        # rng.choice is stricter about the sum than the constructor
-        action_probs = np.array(action_probs, dtype=float)
-        action_probs /= action_probs.sum()
 
         # sample one of the possible actions, weighted by their given probabilities.
         return possible_actions[rng.choice(len(possible_actions), p=action_probs)]
