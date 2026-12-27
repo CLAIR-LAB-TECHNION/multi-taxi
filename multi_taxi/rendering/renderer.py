@@ -939,7 +939,7 @@ class Renderer:
         Fits the panel to the map's height. Rows shrink from about half a cell down to 18 px. A single column holds
         taxis then passengers. When that would need rows under 20 px, the entries split into more columns (taxis
         first, passengers after) until rows reach 20 px, or 18 px with up to 8 columns. Past that the last row of
-        each overfull column reads "+N more". Spare height below the entries holds a legend.
+        each overfull column reads "+N more".
         """
         T, P, has_order = env.num_taxis, env.num_passengers, bool(self.pickup or self.dropoff)
         rh_max, good, floor = max(20, round(self.cs * 0.5)), 20, 18
@@ -1003,6 +1003,8 @@ class Renderer:
         self.panel_w = cx - gap + PAD - mw
         self.mh = mh
         self.T, self.P = T, P
+        self.taxi_xy, self.pass_xy, self.more = self.slots()
+        self.plan_legend(mw)
 
     def slots(self):
         """Pixel origin of every taxi entry and passenger entry, and the overflow rows as (x, y, kind, hidden)."""
@@ -1033,7 +1035,6 @@ class Renderer:
     def panel_frame(self, img):
         rh, fpx, hpx = self.rh, self.fpx, self.hpx
         d = ImageDraw.Draw(img)
-        self.taxi_xy, self.pass_xy, more = self.slots()
         xt, xp = self.xt, self.xp
         theads = [('car', 'TAXI'), ('fuel', 'FUEL'), ('steps', 'STEPS'), ('riders', 'RIDERS'), ('state', 'STATE')]
         pheads = [('chip', '#'), ('where', 'WHERE')] + ([] if self.pickup_only else [('dest', 'GOES TO')]) + \
@@ -1055,32 +1056,39 @@ class Renderer:
             w_t = w_p = max(w_t, w_p)
         for (x, y), w in [(xy, w_t) for xy in self.taxi_xy] + [(xy, w_p) for xy in self.pass_xy]:
             d.rounded_rectangle([x, y + 1, x + w, y + rh - 2], rh * 0.2, fill=PANEL_ROW)
-        for x, y, what, n in more:
+        for x, y, what, n in self.more:
             d.text((x + 0.3 * rh, y + rh / 2), f'+{n} more {what}', font=font(fpx), fill=PANEL_DIM, anchor='lm')
-        self.legend(img, more)
+        if self.key:
+            self.legend(img)
 
-    def legend(self, img, more):
-        """Fills the tallest free stretch of the panel with icon explanations, when all of them fit."""
-        rh = self.rh
-        ends = []
-        if self.cp:
-            for c in range(self.ct + self.cp):
-                used = [y for x, y in self.taxi_xy + self.pass_xy if x == self.col_x[c]] + \
-                       [y for x, y, _, _ in more if x == self.col_x[c]]
-                ends.append((self.col_x[c], self.col_w[c], (max(used) + rh) if used else PAD))
-        else:
-            last = (self.pass_xy or self.taxi_xy)[-1][1] + rh if (self.pass_xy or self.taxi_xy) else PAD
-            ends.append((self.col_x[0], self.col_w[0], last))
-        x, w, y0 = max(ends, key=lambda e: self.mh - PAD - e[2])
-        lh = max(16, round(rh * 0.75))
-        free = self.mh - PAD - y0 - round(0.6 * rh)
+    def plan_legend(self, mw):
+        """
+        Places the icon explanations at the bottom of the rightmost column with room for all of them. When no column has
+        room they get their own column at the right, unless the map is too short for a title and one line.
+        """
+        rh, bottom, n = self.rh, self.mh - PAD, len(LEGEND)
+        self.key, self.lh = None, max(16, round(rh * 0.75))
+        item = self.lh * 1.3 + 12.5 * font(max(10, int(self.lh * 0.5))).getlength('0')
+
+        def top(per_line):
+            return bottom - (math.ceil(n / per_line) + 1) * self.lh
+
+        for x, w in zip(self.col_x[::-1], self.col_w[::-1]):
+            per_line = max(1, int(w // item))
+            rows = [e[1] + 1.6 * rh for e in self.taxi_xy + self.pass_xy + self.more if e[0] == x]
+            if top(per_line) >= max(rows + [self.pass_header_y + 1.2 * rh]):
+                self.key = x, top(per_line), w, per_line
+                return
+        lines = (bottom - PAD) // self.lh - 1
+        if lines > 0:
+            per_line = math.ceil(n / lines)
+            self.key = mw + self.panel_w, top(per_line), round(per_line * item), per_line
+            self.panel_w += self.key[2] + PAD
+
+    def legend(self, img):
+        rh, lh, (x, ly, w, per_line) = self.rh, self.lh, self.key
         fpx = max(10, int(lh * 0.5))
-        per_line = max(1, int(w // (lh * 1.3 + 12.5 * font(fpx).getlength('0'))))
-        lines = int(free // lh) - 1
-        if lines * per_line < len(LEGEND):  # a partial key would be more confusing than none
-            return
         d = ImageDraw.Draw(img)
-        ly = y0 + round(0.6 * rh)
         d.text((x + 0.15 * rh, ly + lh / 2), 'KEY', font=font(self.hpx), fill=PANEL_DIM, anchor='lm')
         ly += lh
         ipx = round(lh * 0.72)

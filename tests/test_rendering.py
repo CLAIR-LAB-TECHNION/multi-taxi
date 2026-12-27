@@ -407,6 +407,18 @@ def test_panel_has_no_empty_columns(num_taxis, num_passengers, height):
     assert {x for x, _ in renderer.taxi_xy + renderer.pass_xy} == set(renderer.col_x)
 
 
+# below taxi 6, in its own column because of the rows, in its own column because of the passenger header
+@pytest.mark.parametrize(['num_taxis', 'num_passengers', 'column'], [(7, 12, 1), (5, 5, 2), (3, 0, 1)])
+def test_panel_key_is_at_the_bottom_right(num_taxis, num_passengers, column):
+    env = panel_env(num_taxis=num_taxis, num_passengers=num_passengers, render_cell_size=32)
+    env.reset(seed=0)
+    frame = env.render()
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    below_rows = (frame[-PAD - 10:-PAD, renderer.col_x[0]:] != PANEL).any((0, 2))
+    ends = [x + w - renderer.col_x[0] for x, w in zip(renderer.col_x, renderer.col_w)]
+    assert set(np.searchsorted(ends, np.flatnonzero(below_rows))) == {column}
+
+
 @pytest.mark.parametrize('column', ['fuel_text', 'steps'])
 def test_panel_numbers_line_up_across_different_limits(column):
     env = panel_env(num_taxis=2, max_fuel=[20, 100], max_steps=[20, 100])
