@@ -80,7 +80,7 @@ def test_gym_env_metadata():
 
 def test_gym_env_taxi_methods():
     p_env = multi_taxi_v0.parallel_env(num_taxis=1)
-    p_env.reset(seed=0)
+    p_env.reset(options={'taxi_locations': [(0, 0)]})
     env = SingleTaxiWrapper(p_env)
     state = env.state()
 

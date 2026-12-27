@@ -269,7 +269,7 @@ def test_panel_row_cache_ignores_rider_order():
     for location in env.unwrapped.domain_map.iter_free_locations():
         for entity in [taxi, *state.passengers]:
             entity.location = tuple(location)
-        taxi.passengers.reverse()
+        taxi.passengers.append(taxi.passengers.pop(0))
         env.unwrapped.set_state(state.copy())
         env.render()
     assert len([key for key in env.unwrapped._MultiTaxiEnv__renderer.row_cache if key[0] == 't']) == 1
@@ -320,7 +320,7 @@ def test_fuel_gauge(cell_size, side_panel):
 def test_steps_in_shared_cell(num_taxis, shown):
     env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, domain_map=maps.SMALL_MAP, max_steps=20,
                                      render_mode='rgb_array')
-    env.reset(seed=0)
+    env.reset(options={'passenger_locations': [(0, 0)], 'passenger_destinations': [(0, 1)]})
     state = env.state()
     for taxi in state.taxis:
         taxi.location = (2, 2)
