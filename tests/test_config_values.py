@@ -24,6 +24,7 @@ def test_accepted_config_values(parameter, value, expected):
     ('max_fuel', 5.0, TypeError),  # only an infinite float is valid
     ('pickup_order', (0,), TypeError),
     ('fuel_type', 'X', ValueError),
+    ('max_capacity', -1, ValueError),
 ])
 def test_rejected_config_values(parameter, value, error):
     with pytest.raises(error, match=re.escape(repr(value))):

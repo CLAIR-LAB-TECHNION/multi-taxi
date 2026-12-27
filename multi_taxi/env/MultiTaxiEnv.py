@@ -194,6 +194,7 @@ class MultiTaxiEnv(ParallelEnv):
         A NumPy scalar is replaced with the Python value it holds. `fuel_type` and `observation_type` also accept the
         string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
         `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
+        A negative value for an integer argument raises a `ValueError`.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
@@ -763,6 +764,8 @@ class MultiTaxiEnv(ParallelEnv):
         is_valid_infinity = isinstance(value, float) and value == default_value == float('inf')
         if not isinstance(value, value_type) and not is_valid_infinity:
             raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
+        if value_type is int and value < 0:
+            raise ValueError(f'bad config value {value!r}. must not be negative')
 
         return value
 
