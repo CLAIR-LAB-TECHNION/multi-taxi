@@ -1,5 +1,6 @@
 import operator
 from collections import OrderedDict
+from copy import deepcopy
 from enum import Enum
 from typing import Union, Dict, List
 
@@ -646,7 +647,7 @@ class MultiTaxiEnv(ParallelEnv):
         Returns:
             an informative data structure that demystifies the observation space for the given `agent`
         """
-        return self.__observation_space_meanings[agent]
+        return deepcopy(self.__observation_space_meanings[agent])
 
     def get_action_meanings(self, agent):
         """
