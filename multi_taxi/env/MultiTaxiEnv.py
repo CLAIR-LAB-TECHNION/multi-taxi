@@ -198,7 +198,7 @@ class MultiTaxiEnv(ParallelEnv):
         Args:
             num_taxis: the number of taxis operating in the environment.
             num_passengers: the number of passengers to drive in the environment.
-            domain_map: array of strings representing the environment map with special characters for taxis initialized
+            domain_map: list of strings representing the environment map with special characters for taxis initialized
                         spots and fuel stations(see `multi_taxi.world.maps.DEFAULT_MAP`).
             pickup_only: simplifies the problem to only pick up all passengers, without needing dropping them off.
                          `max_capacity`, `dropoff_order` and fixed passenger destinations then have no effect.
@@ -302,6 +302,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.seed(self.__single_value_config(initial_seed, int, None))
 
         # set render mode
+        render_mode = self.__single_value_config(render_mode, str, None)
         assert render_mode is None or render_mode in self.metadata["render_modes"]
         self.__render_mode = render_mode
 
@@ -336,7 +337,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.clear_dead_taxis = self.__single_value_config(clear_dead_taxis, bool, config.DEFAULT_CLEAR_DEAD_TAXIS)
 
         # setup domain map object
-        self.domain_map = DomainMap(domain_map or DEFAULT_MAP)
+        self.domain_map = DomainMap(self.__single_value_config(domain_map, list, DEFAULT_MAP))
 
         # pettingzoo required attributes
         self.possible_agents = [f'taxi_{i}' for i in range(self.num_taxis)]
@@ -405,6 +406,7 @@ class MultiTaxiEnv(ParallelEnv):
                                  if self.observation_type[taxi] != ObservationType.SYMBOLIC}
         show_heading = self.__single_value_config(show_taxi_heading_in_image_obs, bool,
                                                   config.DEFAULT_SHOW_TAXI_HEADING_IN_IMAGE_OBS)
+        render_side_panel = self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
         self.__renderer = None
         if observation_cell_size or self.render_mode in ['human', 'rgb_array']:
             from ..rendering import Renderer
@@ -413,11 +415,7 @@ class MultiTaxiEnv(ParallelEnv):
                      for cell_size in set(observation_cell_size.values())}
         self.__observation_renderers = {taxi: renderers[cell_size] for taxi, cell_size in observation_cell_size.items()}
         if self.render_mode in ['human', 'rgb_array']:
-            self.__renderer = Renderer(
-                self,
-                render_cell_size,
-                side_panel=self.__single_value_config(render_side_panel, bool, config.DEFAULT_RENDER_SIDE_PANEL)
-            )
+            self.__renderer = Renderer(self, render_cell_size, side_panel=render_side_panel)
 
         # initialize observation type specific configurations
         self.can_see_other_taxi_info = {  # other taxis info used only if symbolic observation is required
@@ -762,7 +760,8 @@ class MultiTaxiEnv(ParallelEnv):
 
         # infinity is a float, but is valid for integer configurations that are infinite by default
         is_valid_infinity = isinstance(value, float) and value == default_value == float('inf')
-        if not isinstance(value, value_type) and not is_valid_infinity:
+        is_bool_as_int = value_type is int and isinstance(value, bool)  # `bool` is a subclass of `int`
+        if is_bool_as_int or not isinstance(value, value_type) and not is_valid_infinity:
             raise TypeError(f'bad config value {value!r}. expected type {value_type.__name__}')
 
         return value

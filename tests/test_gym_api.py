@@ -42,6 +42,9 @@ def test_gym_env_arguments():
     assert len(env.reset()[0]) == len(single_taxi_v0.gym_env(num_passengers=3).reset()[0])
     with pytest.raises(AssertionError, match='exactly one taxi'):
         single_taxi_v0.gym_env(num_taxis=2)
+    with pytest.raises(TypeError):
+        single_taxi_v0.gym_env(num_taxis=1.0)
+    single_taxi_v0.gym_env(num_taxis=None)
 
 
 def test_gym_env_np_random():
