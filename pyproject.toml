@@ -19,8 +19,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3"
 ]
-license = "MIT AND OFL-1.1"
-license-files = ["LICENSE.txt", "multi_taxi/rendering/FiraCode-LICENSE.txt"]
+license = "MIT"
 
 [project.urls]
 Repository = "https://github.com/CLAIR-LAB-TECHNION/multi_taxi"
