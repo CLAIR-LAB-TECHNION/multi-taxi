@@ -397,6 +397,17 @@ def test_panel_headers_end_before_the_next_column(num_passengers, cell_size):
         assert (headers[:, x:x + 2] == PANEL).all()
 
 
+@pytest.mark.parametrize(['num_taxis', 'num_passengers', 'height'], [(1, 1, 3), (4, 15, 6)])
+def test_panel_has_no_empty_columns(num_taxis, num_passengers, height):
+    env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=num_passengers, render_mode='rgb_array',
+                                     domain_map=['+-----+'] + ['| : : |'] * height + ['+-----+'],
+                                     render_cell_size=16, render_side_panel=True)
+    env.reset(seed=0)
+    env.render()
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    assert {x for x, _ in renderer.taxi_xy + renderer.pass_xy} == set(renderer.col_x)
+
+
 @pytest.mark.parametrize('column', ['fuel_text', 'steps'])
 def test_panel_numbers_line_up_across_different_limits(column):
     env = panel_env(num_taxis=2, max_fuel=[20, 100], max_steps=[20, 100])
