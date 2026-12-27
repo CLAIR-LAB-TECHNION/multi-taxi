@@ -109,6 +109,10 @@ def check_observation_space_validity(taxi_env_params, expected_observation_space
             obs_space_length = len(obs_space.spaces[ObservationType.SYMBOLIC.value])
             assert meanings_length == obs_space_length
 
+            # changing the returned meanings does not change the environment
+            env.get_observation_meanings(agent)[ObservationType.SYMBOLIC.value].clear()
+            assert env.get_observation_meanings(agent)[ObservationType.SYMBOLIC.value]
+
         assert obs_space.contains(agent_obs)
 
 
