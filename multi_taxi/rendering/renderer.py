@@ -1082,8 +1082,9 @@ class Renderer:
         lines = (bottom - PAD) // self.lh - 1
         if lines > 0:
             per_line = math.ceil(n / lines)
-            self.key = mw + self.panel_w, top(per_line), round(per_line * item), per_line
-            self.panel_w += self.key[2] + PAD
+            x, w = mw + self.panel_w + round(0.4 * rh), round(per_line * item)
+            self.key = x, top(per_line), w, per_line
+            self.panel_w = x + w + PAD - mw
 
     def legend(self, img):
         rh, lh, (x, ly, w, per_line) = self.rh, self.lh, self.key
