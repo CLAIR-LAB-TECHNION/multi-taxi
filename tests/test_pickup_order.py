@@ -14,3 +14,4 @@ def test_pickup_order_after_intermediate_dropoff():
                             ('pickup1', True), ('pickup0', True)]:
         info = env.step(actions[action])[-1]
         assert info.get('pickup_success', info.get('dropoff_success')) == success
+    assert info['picked_up_passenger'] == 0
