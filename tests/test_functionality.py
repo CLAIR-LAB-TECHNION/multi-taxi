@@ -328,9 +328,9 @@ def test_replaced_taxi_is_observed():
     env.reset(options={'taxi_locations': [(0, 0)]})
     s = env.state()
     s.taxis[0] = copy(s.taxis[0])
-    s.taxis[0].location = (0, 1)
+    s.taxis[0].location = (1, 2)
     env.unwrapped.set_state(s)
-    assert tuple(env.unwrapped.observe_all()['taxi_0'][:2]) == (0, 1)
+    assert tuple(env.unwrapped.observe_all()['taxi_0'][:2]) == (1, 2)
 
 
 @pytest.mark.parametrize('engine_on, fuel, action, heading, location', [
@@ -426,12 +426,12 @@ def test_transition_probabilities():
 
 
 def test_generic_pickup_takes_lowest_allowed_id_until_full():
-    env = single_taxi_v0.gym_env(num_passengers=3, max_capacity=1, pickup_order=[2, 0])  # 0 waits for 2
-    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)] * 3})
-    for event, picked_up in (Event.PICKUP, 1), (Event.BAD_PICKUP, None):
+    env = single_taxi_v0.gym_env(num_passengers=4, max_capacity=1, pickup_order=[3, 0, 1])  # 0 and 1 wait for 3
+    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)] * 4})
+    for event, picked_up in (Event.PICKUP, 2), (Event.BAD_PICKUP, None):
         info = env.step(4)[-1]
         assert event in info['events'] and info.get('picked_up_passenger') == picked_up
-        assert [p.in_taxi for p in env.state().passengers] == [False, True, False]
+        assert [p.in_taxi for p in env.state().passengers] == [False, False, True, False]
 
 
 @pytest.mark.parametrize('config, event, reward', [
