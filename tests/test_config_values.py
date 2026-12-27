@@ -1,9 +1,10 @@
+import json
 import re
 
 import numpy as np
 import pytest
 
-from multi_taxi import multi_taxi_v0
+from multi_taxi import multi_taxi_v0, Event
 from multi_taxi.env import config
 
 
@@ -71,3 +72,21 @@ def test_numpy_initial_seed():
     state = env.state()
     env.reset(seed=42)
     assert env.state() == state
+
+
+@pytest.mark.parametrize('parameter', ['pickup_order', 'dropoff_order'])
+@pytest.mark.parametrize('use_default', [False, True])
+def test_order_lists_are_copied(parameter, use_default):
+    order = None if use_default else []
+    env = multi_taxi_v0.parallel_env(**{parameter: order})
+    if use_default:
+        order = getattr(multi_taxi_v0.parallel_env(), parameter)
+    order.append(0)
+    assert env.reset()[0]['taxi_0'] in env.observation_space('taxi_0')
+
+
+def test_numpy_reward():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: np.float32(-2)}, None])
+    env.reset()
+    rewards = env.step({'taxi_0': 0, 'taxi_1': 0})[1]
+    assert json.dumps(rewards) == '{"taxi_0": -2.0, "taxi_1": -1}'

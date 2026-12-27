@@ -312,8 +312,8 @@ class MultiTaxiEnv(ParallelEnv):
         self.num_taxis = self.__single_value_config(num_taxis, int, config.DEFAULT_NUM_TAXIS)
         self.num_passengers = self.__single_value_config(num_passengers, int, config.DEFAULT_NUM_PASSENGERS)
         self.pickup_only = self.__single_value_config(pickup_only, bool, config.DEFAULT_PICKUP_ONLY)
-        self.pickup_order = self.__single_value_config(pickup_order, list, config.DEFAULT_PICKUP_ORDER)
-        self.dropoff_order = self.__single_value_config(dropoff_order, list, config.DEFAULT_DROPOFF_ORDER)
+        self.pickup_order = self.__single_value_config(pickup_order, list, config.DEFAULT_PICKUP_ORDER).copy()
+        self.dropoff_order = self.__single_value_config(dropoff_order, list, config.DEFAULT_DROPOFF_ORDER).copy()
 
         self.no_intermediate_dropoff = self.__single_value_config(
             no_intermediate_dropoff, bool, config.DEFAULT_NO_INTERMEDIATE_DROPOFF
@@ -389,7 +389,8 @@ class MultiTaxiEnv(ParallelEnv):
         # set final reward table for each agent as the default reward table updated by the custom rewards.
         # this removes the need to check for redundant keys because we can just ignore them.
         self.reward_table = {agent: default_rt.copy() for agent in self.possible_agents}
-        [self.reward_table[agent].update(agent_rt) for agent, agent_rt in custom_rt.items()]
+        [self.reward_table[agent].update({e: r.item() if isinstance(r, np.generic) else r for e, r in agent_rt.items()})
+         for agent, agent_rt in custom_rt.items()]
 
         self.stochastic_action_function = JointStochasticActionFunction(
             probs_dict_dict=self.__per_taxi_single_or_list(stochastic_actions, dict, {})
