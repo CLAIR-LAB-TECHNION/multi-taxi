@@ -133,6 +133,8 @@ def test_gym_env_passes_reset_options_as_given(monkeypatch):
     assert single_taxi_v0.gym_env().reset(options={'a': 1})[0] == {'a': 1}
     with pytest.raises(TypeError):  # keyword-only, unlike PettingZoo's `reset`
         single_taxi_v0.gym_env().reset(42)
+    with pytest.raises(TypeError):
+        FixedTaxiStartLocationsWrapper(single_taxi_v0.gym_env(), 1, 2).reset(42)
 
 
 # The env checker below was taken adapted from:
