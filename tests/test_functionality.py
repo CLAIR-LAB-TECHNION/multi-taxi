@@ -4,7 +4,7 @@ import pytest
 
 from multi_taxi import multi_taxi_v0, single_taxi_v0, maps, Action, FuelType, Event
 from multi_taxi.env.state import MultiTaxiEnvState
-from multi_taxi.world.domain_map import FuelStation
+from multi_taxi.world.domain_map import DomainMap, FuelStation
 from multi_taxi.world.entities import Passenger, Taxi
 
 movements = {
@@ -58,6 +58,13 @@ def test_navigation():
 
             # reset state
             env.unwrapped.set_state(s)
+
+
+def test_obstacle_lookup_leaves_obstacles_unchanged():
+    domain_map = DomainMap(maps.DEFAULT_MAP)
+    obstacles = domain_map.obstacles
+    assert not domain_map.hit_obstacle((1, 2), (2, 2))  # free inner cell
+    assert domain_map.obstacles == obstacles
 
 
 def test_refuel():

@@ -87,7 +87,8 @@ class DomainMap:
         transition_end = Location(*transition_end)
 
         return any(obstacle.hit(transition_start, transition_end)
-                   for obstacle in self.__obstacles[transition_start] | self.__obstacles[transition_end])
+                   for location in (transition_start, transition_end)
+                   for obstacle in self.__obstacles.get(location, ()))
 
     def at_fuel_station(self, location, fuel_type):
         location = Location(*location)
