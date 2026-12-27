@@ -201,6 +201,7 @@ class MultiTaxiEnv(ParallelEnv):
             domain_map: array of strings representing the environment map with special characters for taxis initialized
                         spots and fuel stations(see `multi_taxi.world.maps.DEFAULT_MAP`).
             pickup_only: simplifies the problem to only pick up all passengers, without needing dropping them off.
+                         `max_capacity`, `dropoff_order` and fixed passenger destinations then have no effect.
             pickup_order: a list of passenger IDs (zero-indexed) that enforces the order in which these passengers can
                           be picked up. Passengers not included in the list may be picked up at any time. For example,
                           if we have 3 passengers and a pickup order of [1, 0], then passenger 0 can only be picked up
@@ -343,10 +344,10 @@ class MultiTaxiEnv(ParallelEnv):
 
         # initialize taxi configurations with argument or default value
         self.max_steps = self.__per_taxi_single_or_list(max_steps, int, config.DEFAULT_MAX_STEPS)
-        if not pickup_only:
-            self.max_capacity = self.__per_taxi_single_or_list(max_capacity, int, config.DEFAULT_MAX_CAPACITY)
-        else:
+        self.max_capacity = self.__per_taxi_single_or_list(max_capacity, int, config.DEFAULT_MAX_CAPACITY)
+        if self.pickup_only:
             self.max_capacity = self.__per_taxi_single_or_list(None, int, config.DEFAULT_MAX_CAPACITY)
+            self.dropoff_order = []
         self.max_fuel = self.__per_taxi_single_or_list(max_fuel, int, config.DEFAULT_MAX_FUEL)
         self.fuel_type = self.__per_taxi_single_or_list(fuel_type, FuelType, config.DEFAULT_FUEL_TYPE)
         self.has_standby_action = self.__per_taxi_single_or_list(has_standby_action, bool,
@@ -377,7 +378,7 @@ class MultiTaxiEnv(ParallelEnv):
                                                                         config.DEFAULT_SPECIFY_PASSENGER_DROPOFF)
 
         # default rewards table set according to "pickup only" setting
-        default_rt = PICKUP_ONLY_TAXI_ENVIRONMENT_REWARDS.copy() if pickup_only else TAXI_ENVIRONMENT_REWARDS.copy()
+        default_rt = (PICKUP_ONLY_TAXI_ENVIRONMENT_REWARDS if self.pickup_only else TAXI_ENVIRONMENT_REWARDS).copy()
 
         # set all custom reward tables for each agent
         custom_rt = self.__per_taxi_single_or_list(reward_table, dict, default_rt)
@@ -843,8 +844,9 @@ class MultiTaxiEnv(ParallelEnv):
             if not self.allow_arrived_passengers_on_reset:
                 start_locations, dest_locations = self.__fix_passenger_at_destination(start_locations, dest_locations)
 
+            self.__place_fixed_locations(dest_locations, fixed_destinations, self.distinct_passenger_dropoffs)
+
         self.__place_fixed_locations(start_locations, fixed_locations, self.distinct_passenger_initial_pickups)
-        self.__place_fixed_locations(dest_locations, fixed_destinations, self.distinct_passenger_dropoffs)
 
         passengers = Passenger.from_list(range(self.num_passengers), start_locations, dest_locations,
                                          [PASSENGER_NOT_IN_TAXI] * self.num_passengers)
