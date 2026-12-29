@@ -180,8 +180,9 @@ def test_collided_with_lists_every_partner():
     infos = env.step(actions)[-1]  # the first three meet in one cell
     assert [infos[a].get('collided_with') for a in env.possible_agents] == [[1, 2], [0, 2], [0, 1], None]
 
-    infos = env.step(actions)[-1]  # taxi_3 drives into their wrecks
+    _, rewards, *_, infos = env.step(actions)  # taxi_3 drives into their wrecks
     assert [infos[a]['collided_with'] for a in env.possible_agents] == [[3], [3], [3], [0, 1, 2]]
+    assert rewards == dict.fromkeys(env.possible_agents, -101)  # everyone pays for one collision
 
 
 def test_non_collider():
