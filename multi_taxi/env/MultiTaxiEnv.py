@@ -1000,11 +1000,12 @@ class MultiTaxiEnv(ParallelEnv):
                 if collision:
                     for t, other in [(taxi1, taxi2), (taxi2, taxi1)]:
                         t.collided = True
-                        if Event.COLLISION not in infos[t.name]['events']:  # one collision per taxi and step
-                            self.__add_reward(t.name, infos, rewards, Event.COLLISION)
-
-                        # in any case report collision
                         infos[t.name].setdefault('collided_with', []).append(other.id)
+
+        # one collision per taxi and step, however many taxis it met
+        for name, info in infos.items():
+            if 'collided_with' in info:
+                self.__add_reward(name, infos, rewards, Event.COLLISION)
 
     def __objective_achieved_reward(self, new_state, infos, rewards):
         for taxi in filter(lambda t: t.name in infos, new_state.taxis):
