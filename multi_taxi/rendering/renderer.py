@@ -876,7 +876,7 @@ def build_background(dm, cs):
 STATE_WORDS = {'on': ('driving', (130, 220, 140)), 'off': ('engine off', (200, 204, 214)),
                'crash': ('crashed', (255, 140, 90)), 'fuel': ('no fuel', (255, 120, 120)),
                'steps': ('no steps', (255, 170, 90)), 'ghost': ('cleared', (255, 140, 90)),
-               'cleared': ('cleared', (255, 140, 90))}
+               'cleared': ('cleared', (255, 140, 90)), 'empty': ('tank empty', (250, 220, 110))}
 LEGEND = [('F', 'F station'), ('G', 'G station'), ('off', 'engine off'), ('fuel', 'out of fuel'),
           ('steps', 'out of steps'), ('crash', 'crashed'), ('lock', 'stuck inside'), ('rank', 'order rank')]
 PAD = 10
@@ -1294,7 +1294,7 @@ class Renderer:
         for (x, y), t in zip(self.taxi_xy, state.taxis):
             kind = kinds.get(t.id, 'cleared')
             key = ('t', x, y, t.id, kind, row_icon(t, kind), t.fuel_type, t.max_fuel, t.max_steps,
-                   tuple(sorted(p.id for p in t.passengers)))
+                   t.empty_tank, tuple(sorted(p.id for p in t.passengers)))
             g = rows.get(key)
             if g is None:
                 g = rows[key] = self.taxi_row(t, kind, x, y)
@@ -1360,7 +1360,7 @@ class Renderer:
             step = min(d * 1.1, (room - d) / max(1, len(riders) - 1))  # chips overlap when they would not fit
             for j, p in enumerate(riders):
                 g.blit(chip_sprite(d, str(p.id), TAXI_RGB[p.color]), (round(c['riders'] + j * step), round(rh * 0.15)))
-        word, col = STATE_WORDS[cause(t, kind) or kind]
+        word, col = STATE_WORDS['empty' if kind == 'on' and t.empty_tank else cause(t, kind) or kind]
         icon = row_icon(t, kind)
         if icon:
             g.blit(icon_sprite(ipx, icon), (round(c['state']), round(rh * 0.19)))
