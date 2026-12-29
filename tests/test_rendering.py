@@ -13,9 +13,9 @@ from pettingzoo.test import render_test
 
 from multi_taxi import multi_taxi_v0, maps, FuelType
 from multi_taxi.env.MultiTaxiEnv import MultiTaxiEnv
-from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, PAD, PANEL, RANKS, TAXI_RGB, Renderer,
-                                           badge_sprite, car_sprite, desat, font, margin, own_space, pill_sprite, shade,
-                                           stuck_sprite, text_sprite, tray_width)
+from multi_taxi.rendering.renderer import (ASPHALT, DEAD, GRASS, HEADINGS, PAD, PANEL, PANEL_ROW, RANKS, TAXI_RGB,
+                                           Renderer, badge_sprite, car_sprite, desat, font, margin, own_space,
+                                           pill_sprite, shade, stuck_sprite, text_sprite, tray_width)
 from multi_taxi.world.entities import COLORS, Passenger, Taxi
 from multi_taxi.wrappers import (FixedPassengerDestinationsWrapper, FixedPassengerStartLocationsWrapper,
                                  FixedTaxiStartLocationsWrapper)
@@ -51,6 +51,13 @@ def test_unsupported_render_mode(monkeypatch):
     env.reset(seed=0)
     with pytest.raises(NotImplementedError):
         env.render()
+
+
+@pytest.mark.parametrize('pickup_only', [False, True])
+def test_status_shows_destinations_unless_pickup_only(pickup_only):
+    env = multi_taxi_v0.parallel_env(pickup_only=pickup_only, render_mode='ansi')
+    env.reset(seed=0)
+    assert ('Destination' in env.render()) != pickup_only
 
 
 def test_orders_have_their_own_status_lines():
@@ -436,14 +443,17 @@ def test_panel_numbers_line_up_across_different_limits(column):
     assert np.array_equal(first, second)
 
 
-def test_pickup_only_panel_has_no_destination_header():
-    env = panel_env(pickup_only=True)
+def test_pickup_only_panel_has_no_destinations_or_dropoffs():
+    env = panel_env(pickup_only=True, pickup_order=[0])
     env.reset(seed=0)
     frame = env.render()
     renderer = env.unwrapped._MultiTaxiEnv__renderer
-    x, y = renderer.col_x[0], renderer.pass_header_y
-    header = frame[y:y + round(1.2 * renderer.rh), round(x + renderer.xp['dest']):round(x + renderer.xp['order'])]
-    assert (header == PANEL).all()
+    x, y = renderer.pass_xy[0]
+    start = round(x + renderer.xp['dest'])
+    end = start + round(max(renderer.rh, font(renderer.hpx).getlength('PICK') + 1))
+    header = frame[renderer.pass_header_y:y]
+    assert (header[:, start:end] != PANEL).any() and (header[:, end:] == PANEL).all()  # PICK, then nothing
+    assert (frame[y + renderer.rh // 2, end:x + renderer.col_w[0] - 1] == PANEL_ROW).all()
 
 
 @pytest.mark.parametrize('collided', [False, True])

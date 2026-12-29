@@ -16,7 +16,7 @@ from ..env.state import MultiTaxiEnvState
 from ..utils.stochastic_action_function import JointStochasticActionFunction
 from ..utils.types import FuelType, ObservationType, Action, MOVE_ACTIONS, ENGINE_ACTIONS, Event, SymbolicObservation
 from ..world.domain_map import DomainMap
-from ..world.entities import Taxi, Passenger, PASSENGER_NOT_IN_TAXI
+from ..world.entities import Taxi, Passenger, NO_DESTINATION, PASSENGER_NOT_IN_TAXI
 from ..world.maps import DEFAULT_MAP
 
 PASSENGER_RENDERING_CHAR = 'P'
@@ -853,8 +853,7 @@ class MultiTaxiEnv(ParallelEnv):
                                                                 rng=self._np_random)
 
         if self.pickup_only:
-            # give invalid (and unreachable) destination
-            dest_locations = [(-1, -1) for _ in range(self.num_passengers)]
+            dest_locations = [NO_DESTINATION for _ in range(self.num_passengers)]
         else:
             dest_locations = self.domain_map.sample_free_locations(self.num_passengers,
                                                                    distinct=self.distinct_passenger_dropoffs,

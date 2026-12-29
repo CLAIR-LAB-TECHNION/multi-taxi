@@ -3,6 +3,7 @@ from copy import copy, deepcopy
 from ..utils.types import Action
 
 PASSENGER_NOT_IN_TAXI = -1
+NO_DESTINATION = (-1, -1)  # invalid and unreachable
 COLORS = ['yellow', 'red', 'white', 'green', 'cyan', 'blue', 'magenta']
 
 
@@ -221,7 +222,9 @@ class Passenger:
         if self.arrived:
             dest_loc = f'Arrived! {dest_loc}'
 
-        return f'Passenger{self.id}-{self.color.upper()}: Location: {cur_loc}, Destination: {dest_loc}'
+        dest_str = '' if self.destination == NO_DESTINATION else f', Destination: {dest_loc}'
+
+        return f'Passenger{self.id}-{self.color.upper()}: Location: {cur_loc}{dest_str}'
 
     def _fields(self):
         return self.id, self.location, self.destination, self.carrying_taxi
