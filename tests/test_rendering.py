@@ -282,7 +282,7 @@ def test_crowded_cell(num_taxis, num_passengers, cell_size):
     env = multi_taxi_v0.parallel_env(num_taxis=num_taxis, num_passengers=num_passengers, domain_map=maps.SMALL_MAP,
                                      max_fuel=1, distinct_taxi_initial_locations=False,
                                      distinct_passenger_initial_pickups=False, distinct_passenger_dropoffs=False,
-                                     observation_type='image', observation_cell_size=cell_size)
+                                     observation_type='image', observation_cell_size=cell_size, field_of_view=0)
     env.reset(seed=0)
     state = env.state()
     for entity in state.taxis + state.passengers:
@@ -292,7 +292,12 @@ def test_crowded_cell(num_taxis, num_passengers, cell_size):
     for taxi in state.taxis[::2]:
         taxi.fuel = 0  # empty gauges in tiny slots
     env.unwrapped.set_state(state)
-    assert all(map(is_image, env.unwrapped.observe_all().values()))
+    observations = env.unwrapped.observe_all()
+    assert all(map(is_image, observations.values()))
+    for entity in state.taxis[0], state.passengers[0]:  # both show in the crowd
+        entity.color = 'magenta'
+        before, observations = observations, env.unwrapped.observe_all()
+        assert not np.array_equal(observations['taxi_0'], before['taxi_0'])
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
