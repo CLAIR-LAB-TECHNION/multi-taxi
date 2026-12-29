@@ -97,6 +97,9 @@ class MultiTaxiEnv(ParallelEnv):
                                                         taxi will drop off the one with the lowest ID. If no passenger
                                                         destination is at the taxi's location, then the riding
                                                         passenger with the lowest ID will be dropped off.
+                                   generic actions skip passengers blocked by `pickup_order` or `dropoff_order`. a rider
+                                   blocked at its destination stays in the taxi, and another rider may be dropped off
+                                   instead.
                                    taxi pickup and dropoff action forms can be specified on a per-taxi level.
       - engine control - actions that change the taxi engine status (on / off). When the engine is off, fuel is not
                          consumed at each step, but some actions cannot be performed.
@@ -281,8 +284,8 @@ class MultiTaxiEnv(ParallelEnv):
                                   MIXED -  A dictionary of symbolic and image observations
                               see `multi_taxi.utils.types.ObservationType`. Use the `get_observation_meanings` API
                               method for deeper insight into the taxi's observations.
-            can_see_other_taxi_info: adds information for other taxis into symbolic observations. ignored when image
-                                     observations are used.
+            can_see_other_taxi_info: adds information for other taxis into symbolic observations. ignored when
+                                     `observation_type` is IMAGE.
             field_of_view: defines the dimension of the square window around the taxi within the domain map for image
                            observations. if not specified, the image observation is the entire map. otherwise
                            `field_of_view=f` gives the 2f+1 by 2f+1 cells centred on the taxi. near the edge the
@@ -296,7 +299,8 @@ class MultiTaxiEnv(ParallelEnv):
                          warning).
             render_cell_size: pixels per map cell in the 'human' and 'rgb_array' render modes, at least 16.
             render_side_panel: if `True`, the 'human' and 'rgb_array' render modes add a panel with details on every
-                               taxi and passenger at the right of the map.
+                               taxi and passenger at the right of the map. those that do not fit are only counted
+                               as "+N more".
             initial_seed: sets deterministic randomness in the environment.
         """
         # set random seed if specified
@@ -591,6 +595,8 @@ class MultiTaxiEnv(ParallelEnv):
                 - rewards: a dictionary of rewards received by each taxi during th transition
                 - infos: a dictionary of extra info about the performed transition
                 - terms: a dictionary indicating which agents are "done" after the performed transition.
+                - truncs: a dictionary indicating which agents are truncated, always `False`
+                - prob: the probability of the transition
         """
         # use string actions for readability
         actions = {agent: self.__action_index_to_name[agent][operator.index(actions[agent])]
@@ -629,7 +635,7 @@ class MultiTaxiEnv(ParallelEnv):
 
     def observe_all(self):
         """
-        gets all agent observations for the given state.
+        gets all agent observations for the current state.
         This is an API exposure of an inner method.
 
         Returns:
