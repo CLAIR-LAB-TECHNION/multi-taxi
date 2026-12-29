@@ -53,18 +53,18 @@ def test_unsupported_render_mode(monkeypatch):
         env.render()
 
 
-@pytest.mark.parametrize('pickup_only', [False, True])
-def test_status_shows_destinations_unless_pickup_only(pickup_only):
-    env = multi_taxi_v0.parallel_env(pickup_only=pickup_only, render_mode='ansi')
-    env.reset(seed=0)
-    assert ('Destination' in env.render()) != pickup_only
-
-
 def test_orders_have_their_own_status_lines():
     env = multi_taxi_v0.parallel_env(num_passengers=2, pickup_order=[1, 0], dropoff_order=[0, 1], render_mode='ansi')
     env.reset(seed=0)
     assert env.render().splitlines()[-3:] == ['Passenger pickup order: [1, 0]', 'Passenger dropoff order: [0, 1]',
                                               'Env done: False']
+
+
+@pytest.mark.parametrize('pickup_only', [False, True])
+def test_status_shows_destinations_unless_pickup_only(pickup_only):
+    env = multi_taxi_v0.parallel_env(pickup_only=pickup_only, render_mode='ansi')
+    env.reset(seed=0)
+    assert ('Destination' in env.render()) != pickup_only
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
