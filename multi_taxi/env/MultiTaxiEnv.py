@@ -999,8 +999,8 @@ class MultiTaxiEnv(ParallelEnv):
 
                 if collision:
                     for t, other in [(taxi1, taxi2), (taxi2, taxi1)]:
-                        if not t.collided:  # check that not already collided in this check
-                            t.collided = True
+                        t.collided = True
+                        if Event.COLLISION not in infos[t.name]['events']:  # one collision per taxi and step
                             self.__add_reward(t.name, infos, rewards, Event.COLLISION)
 
                         # in any case report collision
