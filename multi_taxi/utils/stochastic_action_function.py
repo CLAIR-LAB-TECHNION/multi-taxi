@@ -54,10 +54,11 @@ class StochasticActionFunction:
                         If a distribution is provided for some action, all probabilities must sum to 1.
                         Example:
                             >>> action_dist = {
-                            >>>     'north': {'north': 0.7, 'east': 0.15, 'west': 0.15},
-                            >>>     'south': {'south': 0.7, 'east': 0.15, 'west': 0.15}
-                            >>> }
+                            ...     'north': {'north': 0.7, 'east': 0.15, 'west': 0.15},
+                            ...     'south': {'south': 0.7, 'east': 0.15, 'west': 0.15}
+                            ... }
                             >>> f = StochasticActionFunction(action_dist)
+
                         In the above example, choosing to perform 'north' or 'south' actions have a 15% chance to
                         perform the 'east' action and a 15% chance to perform 'west' action instead of the given
                         north/south action. All other actions are performed as as expected.
