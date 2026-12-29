@@ -23,6 +23,7 @@ def test_objective_reward_matches_outcome_when_taxi_dies(pickup_only, num_passen
     events, achieved = infos['taxi_0']['events'], env.unwrapped.objective_achieved()
 
     assert not env.state().passengers[0].in_taxi
+    assert (Event.PICKUP in events) == pickup_only
     if not pickup_only:
         assert env.state().passengers[0].arrived
         assert achieved == (num_passengers == 1)
@@ -43,5 +44,6 @@ def test_pickup_only_ignores_fixed_destination():
     actions = {'taxi_0': env.unwrapped.get_action_map('taxi_0')['east'],
                'taxi_1': env.unwrapped.get_action_map('taxi_1')['pickup']}
     env.step(actions)
+    assert not env.unwrapped.objective_achieved()
     env.step(actions)
     assert env.unwrapped.objective_achieved()
