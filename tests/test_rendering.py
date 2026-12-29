@@ -597,6 +597,24 @@ def test_panel_state_of_cleared_taxi_shows_its_cause(riders):
     assert not any(np.array_equal(a, b) for a, b in combinations(columns, 2))
 
 
+def test_panel_state_of_live_taxi_with_empty_tank():
+    env = multi_taxi_v0.parallel_env(max_fuel=10, can_refuel_on_empty=True, render_mode='rgb_array',
+                                     render_side_panel=True)
+    env.reset(seed=0)
+    state = env.state()
+    taxi = state.taxis[0]
+    taxi.location = (0, 2)  # an F station, so an empty taxi is alive
+    renderer = env.unwrapped._MultiTaxiEnv__renderer
+    x, y = renderer.taxi_xy[0]
+    columns = []
+    for taxi.engine_on, taxi.fuel in [(True, 10), (True, 0), (False, 10), (False, 0)]:
+        env.unwrapped.set_state(state)
+        columns.append(env.render()[y:y + renderer.rh, round(x + renderer.xt['state']):])
+    driving, empty, off, off_and_empty = columns
+    assert not np.array_equal(driving, empty)
+    assert np.array_equal(off, off_and_empty)
+
+
 def test_steps_pill_shows_each_taxis_steps_left():
     env = multi_taxi_v0.parallel_env(num_taxis=2, domain_map=maps.SMALL_MAP, max_steps=20, render_mode='rgb_array')
     env.reset(seed=0)
