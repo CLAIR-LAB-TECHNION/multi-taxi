@@ -196,7 +196,7 @@ class MultiTaxiEnv(ParallelEnv):
         string value of a member and raise a `ValueError` for an unknown value. `max_steps`, `max_capacity` and
         `max_fuel` also accept `float('inf')`. Any other value of the wrong type raises a `TypeError`.
         `num_taxis` must be at least 1. `num_passengers`, `max_steps`, `max_capacity`, `max_fuel` and `field_of_view`
-        cannot be negative.
+        cannot be negative. A finite `max_steps` or `max_fuel` must be below `2**63 - 1`.
 
         Args:
             num_taxis: the number of taxis operating in the environment.
@@ -779,10 +779,14 @@ class MultiTaxiEnv(ParallelEnv):
             raise ValueError('`num_passengers` cannot be negative')
         if any(steps < 0 for steps in self.max_steps.values()):
             raise ValueError('`max_steps` cannot be negative')
+        if any(2 ** 63 - 1 <= steps < float('inf') for steps in self.max_steps.values()):
+            raise ValueError("`max_steps` is too large, use `float('inf')` for no limit")
         if any(capacity < 0 for capacity in self.max_capacity.values()):
             raise ValueError('`max_capacity` cannot be negative')
         if any(fuel < 0 for fuel in self.max_fuel.values()):
             raise ValueError('`max_fuel` cannot be negative')
+        if any(2 ** 63 - 1 <= fuel < float('inf') for fuel in self.max_fuel.values()):
+            raise ValueError("`max_fuel` is too large, use `float('inf')` for no limit")
         if any(fov is not None and fov < 0 for fov in self.field_of_view.values()):
             raise ValueError('`field_of_view` cannot be negative')
 

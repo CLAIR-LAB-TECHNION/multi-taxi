@@ -52,8 +52,10 @@ def test_empty_domain_map_is_rejected():
     ({'num_taxis': 0}, '`num_taxis` must be at least 1'),
     ({'num_passengers': -1}, '`num_passengers` cannot be negative'),
     ({'max_steps': -1}, '`max_steps` cannot be negative'),
+    ({'max_steps': 2 ** 63 - 1}, '`max_steps` is too large'),
     ({'max_capacity': -1}, '`max_capacity` cannot be negative'),
     ({'max_fuel': [5, -1], 'num_taxis': 2}, '`max_fuel` cannot be negative'),
+    ({'max_fuel': 2 ** 63 - 1}, '`max_fuel` is too large'),
     ({'field_of_view': -1, 'observation_type': 'image'}, '`field_of_view` cannot be negative'),
 ])
 def test_rejected_int_values(config, message):
