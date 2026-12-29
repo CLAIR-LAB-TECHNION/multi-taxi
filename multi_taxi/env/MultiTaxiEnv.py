@@ -509,7 +509,11 @@ class MultiTaxiEnv(ParallelEnv):
         self._np_random, self._np_random_seed = seeding.np_random(seed)
 
     def step(self, actions: dict):
-
+        """
+        all taxis act at the same time. what a taxi can pick up or drop off depends on the state before the step, so a
+        passenger dropped off in this step can be picked up from the next step on. if several taxis try to pick up the
+        same passenger, the taxi with the lowest ID gets it.
+        """
         # use string actions for readability
         actions = {agent: self.__action_index_to_name[agent][operator.index(actions[agent])] for agent in self.agents}
 
@@ -591,8 +595,7 @@ class MultiTaxiEnv(ParallelEnv):
 
         Args:
             state: the state from which to transition
-            actions: an action for each live taxi in the given state, performed in the order of `possible_agents`. actions
-                of cleared taxis are ignored.
+            actions: an action for each live taxi in the given state. actions of cleared taxis are ignored.
 
         Returns:
             a list of tuples (new_state, rewards, terms, truncs, infos, prob) that each represent a possible transition
@@ -937,9 +940,9 @@ class MultiTaxiEnv(ParallelEnv):
             if action in {a.value for a in MOVE_ACTIONS}:
                 self.__move_taxi(taxi, action, infos, rewards)
             elif action.startswith(Action.PICKUP.value):
-                self.__pickup(taxi, new_state.passengers, action, infos, rewards)
+                self.__pickup(taxi, new_state.passengers, state.passengers, action, infos, rewards)
             elif action.startswith(Action.DROPOFF.value):
-                self.__dropoff(taxi, new_state.passengers, action, infos, rewards)
+                self.__dropoff(taxi, state.passengers, action, infos, rewards)
             elif action == Action.STANDBY.value:
                 self.__taxi_standby(taxi, infos, rewards)
             elif action == Action.ENGINE_ON.value:
@@ -1092,16 +1095,18 @@ class MultiTaxiEnv(ParallelEnv):
                 infos[taxi.name]['move_success'] = True
                 taxi.move(move_action)
 
-    def __pickup(self, taxi, passengers, action, infos, rewards):
+    def __pickup(self, taxi, passengers, old_passengers, action, infos, rewards):
         # candidates are all passengers by ID, or only the one named by a specific pickup
-        candidates = passengers = sorted(passengers, key=lambda passenger: passenger.id)
+        candidates = sorted(passengers, key=lambda passenger: passenger.id)
+        old_passengers = sorted(old_passengers, key=lambda passenger: passenger.id)
         if self.specify_passenger_pickup[taxi.name]:
             passenger_id = int(action.removeprefix(Action.PICKUP.value))
             candidates = [p for p in candidates if p.id == passenger_id]
 
         for p in candidates:
             if (not taxi.is_full and p.location == taxi.location and
-                    self.__passenger_can_be_picked_up(p, passengers)):
+                    not p.in_taxi and  # not taken by another taxi in this step
+                    self.__passenger_can_be_picked_up(old_passengers[p.id], old_passengers)):
                 taxi.pick_up(p)
                 infos[taxi.name]['pickup_success'] = True
                 infos[taxi.name]['picked_up_passenger'] = p.id
@@ -1111,7 +1116,7 @@ class MultiTaxiEnv(ParallelEnv):
         infos[taxi.name]['pickup_success'] = False
         self.__add_reward(taxi.name, infos, rewards, Event.BAD_PICKUP)
 
-    def __dropoff(self, taxi, passengers, action, infos, rewards):
+    def __dropoff(self, taxi, old_passengers, action, infos, rewards):
         # candidates are all riders by ID, or only the one named by a specific dropoff
         riders = sorted(taxi.passengers, key=lambda passenger: passenger.id)
         if self.specify_passenger_dropoff[taxi.name]:
@@ -1122,7 +1127,7 @@ class MultiTaxiEnv(ParallelEnv):
         intermediate = None
         for p in riders:
             if p.location == p.destination:
-                if self.__passenger_can_be_dropped_off(p, passengers):  # allowed by the dropoff order
+                if self.__passenger_can_be_dropped_off(p, old_passengers):  # allowed by the dropoff order
                     taxi.drop_off(p)
                     infos[taxi.name]['dropped_passenger_at_destination'] = True
                     self.__add_reward(taxi.name, infos, rewards, Event.FINAL_DROPOFF)

@@ -478,15 +478,39 @@ def test_dropoff_away_from_destination(config, event, reward):
 
 
 def test_action_dict_order_does_not_matter():
-    env = multi_taxi_v0.parallel_env(num_taxis=2)
-    env.reset()
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2)
+    env.reset(options={'taxi_locations': [(0, 0)] * 2, 'passenger_locations': [(0, 0)] * 2})
     s = env.state()
-    s.taxis[0].location = s.taxis[1].location = s.passengers[0].location
-    env.unwrapped.set_state(s)
 
     pickup = env.unwrapped.get_action_map('taxi_0')['pickup']
     actions = {'taxi_1': pickup, 'taxi_0': pickup}
     planned_state = env.unwrapped.state_action_transitions(s, actions)[0][0]
     env.step(actions)
     for state in planned_state, env.state():
-        assert state.passengers[0].carrying_taxi == 0
+        assert [p.carrying_taxi for p in state.passengers] == [0, 1]  # both try to get passenger 0
+
+
+@pytest.mark.parametrize('first, second', [(0, 1), (1, 0)])
+@pytest.mark.parametrize('first_action, second_action, destination, second_success', [
+    ('dropoff1', 'pickup1', (0, 1), False),  # no handover within a step
+    ('pickup1', 'pickup0', (0, 1), False),  # passenger 1 was not in a taxi before the step
+    ('dropoff1', 'pickup0', (0, 1), True),  # passenger 1 was in a taxi before the step
+    ('dropoff1', 'dropoff0', (0, 0), False),  # passenger 1 had not arrived before the step
+])
+def test_same_step_actions_do_not_depend_on_taxi_ids(first, second, first_action, second_action, destination,
+                                                     second_success):
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, pickup_order=[1, 0], dropoff_order=[1, 0],
+                                     specify_passenger_pickup=True, specify_passenger_dropoff=True)
+    env.reset(options={'taxi_locations': [(0, 0)] * 2, 'passenger_locations': [(0, 0)] * 2,
+                       'passenger_destinations': [destination] * 2})
+    s = env.state()
+    names = {first: first_action, second: second_action}
+    for taxi, name in names.items():
+        if name.startswith('dropoff'):
+            s.taxis[taxi].pick_up(s.passengers[int(name[-1])])
+    env.unwrapped.set_state(s)
+
+    infos = env.step({f'taxi_{taxi}': env.unwrapped.get_action_map(f'taxi_{taxi}')[name]
+                      for taxi, name in names.items()})[-1]
+    assert infos[f'taxi_{first}'][f'{first_action[:-1]}_success']
+    assert infos[f'taxi_{second}'][f'{second_action[:-1]}_success'] == second_success
