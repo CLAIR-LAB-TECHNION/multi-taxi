@@ -392,6 +392,12 @@ class MultiTaxiEnv(ParallelEnv):
         self.reward_table = {agent: default_rt.copy() for agent in self.possible_agents}
         [self.reward_table[agent].update({e: r.item() if isinstance(r, np.generic) else r for e, r in agent_rt.items()})
          for agent, agent_rt in custom_rt.items()]
+        for agent_rt in self.reward_table.values():
+            for event, reward in agent_rt.items():
+                if not isinstance(event, Event):
+                    raise TypeError(f'bad `reward_table` entry { {event: reward} }. the key must be an `Event`')
+                if not isinstance(reward, (int, float)):
+                    raise TypeError(f'bad `reward_table` entry { {event: reward} }. the reward must be a number')
 
         self.stochastic_action_function = JointStochasticActionFunction(
             probs_dict_dict=self.__per_taxi_single_or_list(stochastic_actions, dict, {})

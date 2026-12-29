@@ -31,6 +31,8 @@ def test_accepted_config_values(parameter, value, expected):
     ('render_side_panel', 'yes', TypeError),  # has no effect without a pygame render mode
     ('render_mode', 0, TypeError),
     ('domain_map', (), TypeError),
+    ('reward_table', {'STEP': 5}, TypeError),
+    ('reward_table', {Event.STEP: np.array([-1])}, TypeError),
 ])
 def test_rejected_config_values(parameter, value, error):
     with pytest.raises(error, match=re.escape(repr(value))):
@@ -86,7 +88,8 @@ def test_order_lists_are_copied(parameter, use_default):
 
 
 def test_numpy_reward():
-    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: np.float32(-2)}, None])
+    reward_table = {Event.STEP: np.float32(-2), Event.BAD_DROPOFF: -float('inf')}  # no dropoffs with pickup_only
+    env = multi_taxi_v0.parallel_env(num_taxis=2, pickup_only=True, reward_table=[reward_table, None])
     env.reset()
     rewards = env.step({'taxi_0': 0, 'taxi_1': 0})[1]
     assert json.dumps(rewards) == '{"taxi_0": -2.0, "taxi_1": -1}'
