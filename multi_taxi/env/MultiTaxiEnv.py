@@ -97,9 +97,9 @@ class MultiTaxiEnv(ParallelEnv):
                                                         taxi will drop off the one with the lowest ID. If no passenger
                                                         destination is at the taxi's location, then the riding
                                                         passenger with the lowest ID will be dropped off.
-                                   generic actions skip passengers blocked by `pickup_order` or `dropoff_order`. a rider
-                                   blocked at its destination stays in the taxi, and another rider may be dropped off
-                                   instead.
+                                   generic pickup skips passengers blocked by `pickup_order`. a rider that
+                                   `dropoff_order` blocks at its destination stays in the taxi, and another rider may be
+                                   dropped off instead.
                                    taxi pickup and dropoff action forms can be specified on a per-taxi level.
       - engine control - actions that change the taxi engine status (on / off). When the engine is off, fuel is not
                          consumed at each step, but some actions cannot be performed.
