@@ -985,11 +985,13 @@ class Renderer:
         # passenger entry columns
         y = {'chip': 0.15 * rh, 'where': max(1.1 * rh, 0.15 * rh + head('#'))}
         y['dest'] = y['where'] + max(10 * cw, 0.8 * rh + 8 * cw + 1.6 * rh) + 0.3 * rh
-        y['order'] = y['dest'] + 1.0 * rh + 7 * cw + 0.4 * rh
+        y['order'] = y['dest'] if self.pickup_only else y['dest'] + 1.0 * rh + 7 * cw + 0.4 * rh
         gap = round(0.4 * rh)
-        if has_order:  # the PICK DROP header may reach into the gap or the padding after its column
+        self.order_head = 'PICK' if self.pickup_only else 'PICK DROP'
+        if has_order:  # the order header may reach into the gap or the padding after its column
             after = min(gap, PAD) if self.cp > 1 else PAD
-            y['end'] = y['order'] + max(2.0 * rh, font(self.hpx).getlength('PICK DROP') + 2 - after)
+            y['end'] = y['order'] + max((1.0 if self.pickup_only else 2.0) * rh,
+                                        font(self.hpx).getlength(self.order_head) + 2 - after)
         else:
             y['end'] = y['order']
         self.xp, self.has_order = y, has_order
@@ -1038,7 +1040,7 @@ class Renderer:
         xt, xp = self.xt, self.xp
         theads = [('car', 'TAXI'), ('fuel', 'FUEL'), ('steps', 'STEPS'), ('riders', 'RIDERS'), ('state', 'STATE')]
         pheads = [('chip', '#'), ('where', 'WHERE')] + ([] if self.pickup_only else [('dest', 'GOES TO')]) + \
-                 ([('order', 'PICK DROP')] if self.has_order else [])
+                 ([('order', self.order_head)] if self.has_order else [])
         heads = []
         if self.cp:
             for c in range(self.ct):
@@ -1393,7 +1395,7 @@ class Renderer:
             r_, c_ = map(int, p.destination)
             self.text(g, f'({r_},{c_})', c['dest'] + 1.0 * rh, rh / 2, PANEL_TEXT)
         if self.has_order:
-            for j, order in enumerate((pickup, dropoff)):
+            for j, order in enumerate([pickup] if self.pickup_only else [pickup, dropoff]):
                 ox = c['order'] + j * 1.0 * rh
                 if p.id in order:
                     rs = rank_sprite(round(rh * 0.72), order[p.id])
