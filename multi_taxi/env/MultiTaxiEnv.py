@@ -486,15 +486,15 @@ class MultiTaxiEnv(ParallelEnv):
         if seed is not None:
             self.seed(seed)
 
-        # reset agents
-        self.agents = self.possible_agents.copy()
-
         # initialize a random state
         options = options or {}
         taxis = self.__random_taxis(options.get('taxi_locations', []))
         passengers = self.__random_passengers(options.get('passenger_locations', []),
                                               options.get('passenger_destinations', []))
         self.__state = MultiTaxiEnvState(taxis, passengers)
+
+        # reset agents
+        self.agents = self.possible_agents.copy()
 
         # get all observations
         observations = self.__observe_all()
