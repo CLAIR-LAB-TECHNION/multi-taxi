@@ -88,7 +88,8 @@ def test_refuel():
 
 def test_bad_fuel():
     # use a map with both kinds of fuel stations
-    env = single_taxi_v0.gym_env(domain_map=maps.DEFAULT_MAP, max_fuel=10, fuel_type=FuelType.GAS)
+    env = single_taxi_v0.gym_env(domain_map=maps.DEFAULT_MAP, max_fuel=10, fuel_type=FuelType.GAS,
+                                 reward_table={Event.BAD_FUEL: -10})
     env.reset()
     action_meanings = env.unwrapped.get_action_meanings()
     refuel_action = [i for i in action_meanings if action_meanings[i] == Action.REFUEL.value][0]
@@ -98,14 +99,16 @@ def test_bad_fuel():
     s.taxis[0].fuel = 3
     env.unwrapped.set_state(s)
 
-    _, _, _, _, info = env.step(refuel_action)
+    _, reward, _, _, info = env.step(refuel_action)
     taxi = env.state().taxis[0]
     assert taxi.fuel == 2
     assert Event.BAD_FUEL in info['events']
+    assert reward == -11
 
 
 def test_events_of_fuel_and_engine_actions():
-    env = single_taxi_v0.gym_env(max_fuel=4, can_refuel_on_empty=True, has_engine_control=True, has_standby_action=True)
+    env = single_taxi_v0.gym_env(max_fuel=4, can_refuel_on_empty=True, has_engine_control=True, has_standby_action=True,
+                                 reward_table={event: event.value for event in Event})
     env.reset(options={'taxi_locations': [(1, 2)]})  # just south of an "F" station
     for action, *events in [
         ('refuel', Event.BAD_REFUEL),
@@ -120,7 +123,9 @@ def test_events_of_fuel_and_engine_actions():
         ('engine_on', Event.TURN_ENGINE_ON),
         ('standby', Event.STANDBY_ENGINE_ON),
     ]:
-        assert env.step(env.get_action_map()[action])[-1]['events'] == [Event.STEP, *events]
+        _, reward, *_, info = env.step(env.get_action_map()[action])
+        assert info['events'] == [Event.STEP, *events]
+        assert reward == sum(event.value for event in info['events'])
 
 
 def test_swap_collision():
@@ -138,12 +143,14 @@ def test_swap_collision():
     assert all(taxi.collided for taxi in taxis)
 
 
-def test_same_cell_collision():
+@pytest.mark.parametrize('row, wreck', [(2, False), (1, True)])  # taxi_1 moves into the same cell or lies there
+def test_same_cell_collision(row, wreck):
     env = multi_taxi_v0.env(num_taxis=2, can_collide=True)
     env.reset()
     s = env.state()
     s.taxis[0].location = (0, 0)
-    s.taxis[1].location = (2, 0)
+    s.taxis[1].location = (row, 0)
+    s.taxis[1].collided = wreck
     env.unwrapped.set_state(s)
 
     env.step(0)
@@ -234,6 +241,8 @@ def test_specific_pickup_and_dropoff_two_digit_passenger_id():
         p.location = (4, 4)
     s.passengers[10].location = (0, 0)
     s.passengers[10].destination = (1, 1)
+    s.passengers[1].location = (0, 0)
+    s.taxis[0].pick_up(s.passengers[1])
     env.unwrapped.set_state(s)
     action_map = env.unwrapped.get_action_map('taxi_0')
 
@@ -242,6 +251,7 @@ def test_specific_pickup_and_dropoff_two_digit_passenger_id():
 
     _, _, _, _, infos = env.step({'taxi_0': action_map['dropoff10']})
     assert infos['taxi_0']['dropoff_success']
+    assert [p.id for p in env.state().taxis[0].passengers] == [1]
 
 
 def test_state_equals_its_copy_after_drop_all():
@@ -375,21 +385,30 @@ def test_heading_is_display_only():
                            [True], [Action.EAST.value])[0].heading == Action.EAST.value
 
 
-@pytest.mark.parametrize('config, event', [
-    ({'max_fuel': [1, 10]}, Event.STUCK_WITHOUT_FUEL),
-    ({'max_fuel': [1, 10], 'can_refuel_on_empty': True, 'fuel_type': FuelType.GAS}, Event.STUCK_WITHOUT_FUEL),
-    ({'max_steps': [1, 10]}, Event.OUT_OF_TIME),
+@pytest.mark.parametrize('config, event, reward', [
+    ({'max_fuel': [1, 10]}, Event.STUCK_WITHOUT_FUEL, -101),
+    ({'max_fuel': [1, 10], 'can_refuel_on_empty': True, 'fuel_type': FuelType.GAS}, Event.STUCK_WITHOUT_FUEL, -101),
+    ({'max_steps': [1, 10], 'reward_table': {Event.OUT_OF_TIME: -10}}, Event.OUT_OF_TIME, -11),
 ])
-def test_dead_taxi_does_not_repeat_its_death_event(config, event):
+def test_dead_taxi_does_not_repeat_its_death_event(config, event, reward):
     # taxi_1 outlives taxi_0, so the episode continues with a dead taxi
     env = multi_taxi_v0.parallel_env(num_taxis=2, **config)
     env.reset(options={'taxi_locations': [(0, 2)]})  # an "F" station
 
-    _, _, _, _, infos = env.step({'taxi_0': 1, 'taxi_1': 0})  # taxi_0 bumps into the wall and stays
+    _, rewards, _, _, infos = env.step({'taxi_0': 1, 'taxi_1': 0})  # taxi_0 bumps into the wall and stays
     assert event in infos['taxi_0']['events']
+    assert rewards['taxi_0'] == reward
 
-    _, _, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
+    _, rewards, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
     assert infos['taxi_0']['events'] == [Event.DEAD]
+    assert rewards['taxi_0'] == -1
+
+
+def test_rider_stays_in_dead_taxi_by_default():
+    env = multi_taxi_v0.parallel_env(max_steps=1)
+    env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)]})
+    env.step({'taxi_0': 4})  # pickup
+    assert env.state().passengers[0].in_taxi
 
 
 @pytest.mark.parametrize('clear_dead_taxis, live_after_death', [(True, ['taxi_1']), (False, ['taxi_0', 'taxi_1'])])

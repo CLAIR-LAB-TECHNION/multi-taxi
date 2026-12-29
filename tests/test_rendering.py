@@ -8,6 +8,7 @@ import numpy as np
 import pygame
 import pytest
 from gymnasium.error import DependencyNotInstalled
+from gymnasium.utils import colorize
 from gymnasium.utils.env_checker import data_equivalence
 from pettingzoo.test import render_test
 
@@ -53,11 +54,13 @@ def test_unsupported_render_mode(monkeypatch):
         env.render()
 
 
-def test_orders_have_their_own_status_lines():
+def test_ansi_map_and_status():
     env = multi_taxi_v0.parallel_env(num_passengers=2, pickup_order=[1, 0], dropoff_order=[0, 1], render_mode='ansi')
-    env.reset(seed=0)
-    assert env.render().splitlines()[-3:] == ['Passenger pickup order: [1, 0]', 'Passenger dropoff order: [0, 1]',
-                                              'Env done: False']
+    env.reset(seed=0, options={'taxi_locations': [(2, 0)]})
+    lines = env.render().splitlines()
+    assert lines[3].startswith(f'|{colorize(" ", "yellow", highlight=True)}:')
+    assert lines[-5:] == [*map(str, env.state().passengers), 'Passenger pickup order: [1, 0]',
+                          'Passenger dropoff order: [0, 1]', 'Env done: False']
 
 
 @pytest.mark.parametrize('side_panel', [False, True])

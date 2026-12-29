@@ -148,6 +148,7 @@ def test_order_observations():
     meanings = env.unwrapped.get_observation_meanings('taxi_0')
     for order, places in ('pickup', [2, 1, 0]), ('dropoff', [0, 2, 1]):  # 0 is at any time
         assert [obs[meanings.index(f'passenger_{i}_{order}_order')] for i in range(3)] == places
+    assert obs in env.observation_space('taxi_0')
 
 
 def test_pickup_only_ignores_dropoff_order():
@@ -171,7 +172,8 @@ def test_pickup_only_picked_up_observation():
 
 
 def test_delivery():
-    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: -2}, None], passenger_fumble=True)
+    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: -2}, None], passenger_fumble=True,
+                                     clear_dead_taxis=True)
     env.reset(options={'taxi_locations': [(0, 0), (1, 0)], 'passenger_locations': [(1, 0)],
                        'passenger_destinations': [(2, 0)]})
     meanings = env.unwrapped.get_observation_meanings('taxi_0')

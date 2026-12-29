@@ -12,7 +12,9 @@ from multi_taxi.utils.stochastic_action_function import JointStochasticActionFun
 ])
 def test_sum_off_by_rounding_can_be_sampled(probs):
     func = StochasticActionFunction({'north': probs})
-    assert {func('north') for _ in range(500)} == set(probs)
+    rng = np.random.default_rng(0)
+    outcomes = [func('north', rng) for _ in range(500)]
+    assert [outcomes.count(action) / 500 for action in probs] == pytest.approx(list(probs.values()), abs=0.04)
     assert sum(func.get_actions_probs('north').values()) == pytest.approx(1, abs=1e-15)
 
 
@@ -34,6 +36,11 @@ def test_changing_the_table_afterwards_has_no_effect():
 def test_wrong_sum_is_rejected(east):
     with pytest.raises(ValueError, match='sum of probabilities is not 1'):
         StochasticActionFunction({'north': {'north': 0.7, 'east': east}})
+
+
+def test_probabilities_outside_0_and_1_are_rejected():
+    with pytest.raises(ValueError, match='must be in'):
+        StochasticActionFunction({'north': {'north': 1.5, 'east': -0.5}})
 
 
 def test_shared_table_of_enum_members():
