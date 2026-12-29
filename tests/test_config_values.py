@@ -48,6 +48,22 @@ def test_empty_domain_map_is_rejected():
         multi_taxi_v0.parallel_env(domain_map=[])
 
 
+@pytest.mark.parametrize('domain_map', [
+    ['+ +', '| |', '+-+'],  # top barrier
+    ['+-+', '| |', '+ +'],  # bottom barrier
+    ['--+', '| |', '+-+'],  # corners
+    ['++', '||', '++'],  # no cells
+    ['+-+', ': |', '+-+'],  # left barrier
+    ['+-+', '| :', '+-+'],  # right barrier
+    ['+-+', '| : |', '+-+'],  # rows of different lengths
+    ['+-+', '|?|', '+-+'],  # cell
+    ['+---+', '| ? |', '+---+'],  # separator
+])
+def test_malformed_domain_map_is_rejected(domain_map):
+    with pytest.raises(AssertionError):
+        multi_taxi_v0.parallel_env(domain_map=domain_map)
+
+
 @pytest.mark.parametrize('config, message', [
     ({'num_taxis': 0}, '`num_taxis` must be at least 1'),
     ({'num_passengers': -1}, '`num_passengers` cannot be negative'),

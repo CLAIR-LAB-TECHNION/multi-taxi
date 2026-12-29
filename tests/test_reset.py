@@ -50,6 +50,13 @@ def test_only_collidable_taxis_start_collided():
         assert [t.collided for t in taxis] == [collision, collision, False], seed
 
 
+def test_random_taxis_may_start_collided_if_allowed():
+    env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=0, domain_map=['+-+', '| |', '+-+'], can_collide=True,
+                                     distinct_taxi_initial_locations=False, allow_collided_taxis_on_reset=True)
+    env.reset()
+    assert all(t.collided for t in env.state().taxis)
+
+
 @pytest.mark.parametrize('cells', [(0, 0, 0, 1), (0, 0, 0, 0)])
 def test_fixed_taxis_start_collided_only_if_allowed_in_one_cell(cells):
     for allowed in True, False:
