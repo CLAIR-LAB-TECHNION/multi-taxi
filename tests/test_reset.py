@@ -99,6 +99,7 @@ def test_fixed_location_must_be_free(location):
     env = multi_taxi_v0.parallel_env(domain_map=maps.BIG_MAP)
     with pytest.raises(ValueError, match='not a free cell'):
         env.reset(options={'taxi_locations': [location]})
+    assert env.agents == []
 
 
 def test_positional_seed():
