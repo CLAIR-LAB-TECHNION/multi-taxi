@@ -910,13 +910,15 @@ class Renderer:
     """
 
     def __init__(self, env, cell_size, side_panel=False, show_heading=True):
-        self.cs, self.layout, self.show_heading = cell_size, 'side' if side_panel else 'map', show_heading
+        self.cs, self.show_heading = cell_size, show_heading
         self.pickup_only, self.clear_dead_taxis = env.pickup_only, env.clear_dead_taxis
         self.pickup = {p: i + 1 for i, p in enumerate(env.pickup_order)}
         self.dropoff = {p: i + 1 for i, p in enumerate(env.dropoff_order)}
         self.m = margin(cell_size)
         mapimg = build_background(env.domain_map, cell_size)
         mw, mh = mapimg.size
+        side_panel = side_panel and mh >= PAD + 2.2 * 14  # room for the header and one row of text
+        self.layout = 'side' if side_panel else 'map'
         width = mw
         if side_panel:
             self.plan_panel(mw, mh, env)

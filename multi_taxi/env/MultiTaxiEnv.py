@@ -300,7 +300,7 @@ class MultiTaxiEnv(ParallelEnv):
             render_cell_size: pixels per map cell in the 'human' and 'rgb_array' render modes, at least 16.
             render_side_panel: if `True`, the 'human' and 'rgb_array' render modes add a panel with details on every
                                taxi and passenger at the right of the map. those that do not fit are only counted
-                               as "+N more".
+                               as "+N more". very low maps have no panel.
             initial_seed: sets deterministic randomness in the environment.
         """
         # set random seed if specified
