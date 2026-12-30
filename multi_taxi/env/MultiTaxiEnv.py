@@ -96,7 +96,8 @@ class MultiTaxiEnv(ParallelEnv):
                                                         passengers whose destination is at the taxi's location, the
                                                         taxi will drop off the one with the lowest ID. If no passenger
                                                         destination is at the taxi's location, then the riding
-                                                        passenger with the lowest ID will be dropped off.
+                                                        passenger with the lowest ID will be dropped off, unless
+                                                        `no_intermediate_dropoff=True`.
                                    generic pickup skips passengers blocked by `pickup_order`. a rider that
                                    `dropoff_order` blocks at its destination stays in the taxi, and another rider may be
                                    dropped off instead.
@@ -253,15 +254,9 @@ class MultiTaxiEnv(ParallelEnv):
                               Passengers dropped at their destination count as arrived.
                               The taxi earns no `FINAL_DROPOFF` reward for them.
             specify_passenger_pickup: if `True`, the taxi's "pickup" actions must indicate the exact passenger they
-                                      intend to pick up. otherwise, a generic pickup action is used. generic pickup
-                                      will pick up any passenger at the taxi's current location. if multiple passengers
-                                      meet this criterion, the passenger with the lowest ID is picked up.
+                                      intend to pick up. otherwise, a generic pickup action is used.
             specify_passenger_dropoff: if `True`, the taxi's "dropoff" actions must indicate the exact passenger they
-                                       intend to drop off. otherwise, a generic dropoff action is used. generic dropoff
-                                       will drop off the passenger whose destination is at the taxi's current location.
-                                       if multiple passengers meet this criterion, the passenger with the lowest ID
-                                       is dropped off. if no passenger meets this criterion, the passenger in the taxi
-                                       with the lowest ID is dropped off.
+                                       intend to drop off. otherwise, a generic dropoff action is used.
             reward_table: a dictionary that describes the taxi's reward function upon the occurrence of certain events
                           (see `multi_taxi.utils.types.Event`).
             stochastic_actions: a dictionary that describes a taxi's probabilities to perform different actions than the
