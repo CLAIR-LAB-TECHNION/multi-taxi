@@ -420,6 +420,7 @@ def test_set_state_updates_agents(clear_dead_taxis, live_after_death):
     taxi_0_dead = env.state()
     env.step({agent: 0 for agent in env.agents})
     assert env.agents == []
+    assert env.step({}) == ({}, {}, {}, {}, {})
 
     achieved = start.copy()
     achieved.passengers[0].location = achieved.passengers[0].destination
