@@ -68,6 +68,7 @@ def test_malformed_domain_map_is_rejected(domain_map):
 
 @pytest.mark.parametrize('config, message', [
     ({'num_taxis': 0}, '`num_taxis` must be at least 1'),
+    ({'num_taxis': -100, 'render_mode': 'rgb_array', 'render_side_panel': True}, '`num_taxis` must be at least 1'),
     ({'num_passengers': -1}, '`num_passengers` cannot be negative'),
     ({'max_steps': -1}, '`max_steps` cannot be negative'),
     ({'max_capacity': -1}, '`max_capacity` cannot be negative'),
