@@ -19,6 +19,7 @@ class OrderEnforcingParallelWrapper(BaseParallelWrapper):
             EnvLogger.error_step_before_reset()
         elif not self.agents:
             EnvLogger.warn_step_after_terminated_truncated()
+            return {}, {}, {}, {}, {}
         else:
             return super().step(actions)
 
