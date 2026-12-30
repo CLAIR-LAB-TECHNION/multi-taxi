@@ -151,11 +151,9 @@ def test_state_change_changes_frame(entities, attribute, value, in_panel, side_p
     state = env.state()
     setattr(getattr(state, entities)[0], attribute, value)
     env.unwrapped.set_state(state)
-    changed = env.render() != frame
-    if side_panel:
-        assert map_and_panel(env, changed)[1].any() == in_panel
-    else:
-        assert changed.any()
+    map_changed, panel_changed = (part.any() for part in map_and_panel(env, env.render() != frame))
+    assert map_changed == (not side_panel or attribute not in ('fuel', 'remaining_steps'))  # only the panel shows them
+    assert panel_changed == (side_panel and in_panel)
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
@@ -485,13 +483,17 @@ def test_panel_riders_end_before_the_state_column(collided):
     assert all(not np.array_equal(a[riders_column], b[riders_column]) for a, b in zip(frames, frames[1:]))
 
 
-@pytest.mark.parametrize('wrapper', [FixedTaxiStartLocationsWrapper, FixedPassengerStartLocationsWrapper,
-                                     FixedPassengerDestinationsWrapper])
-def test_fixed_locations_redraw_the_window(monkeypatch, wrapper):
+@pytest.mark.parametrize('wrapper, entities, attribute', [
+    (FixedTaxiStartLocationsWrapper, 'taxis', 'location'),
+    (FixedPassengerStartLocationsWrapper, 'passengers', 'location'),
+    (FixedPassengerDestinationsWrapper, 'passengers', 'destination'),
+])
+def test_fixed_locations_redraw_the_window(monkeypatch, wrapper, entities, attribute):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     env = wrapper(multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, render_mode='human'), 0, 0, 6, 11)
     window = lambda: pygame.surfarray.array3d(pygame.display.get_surface())  # noqa: E731
     env.reset(seed=0)
+    assert [getattr(entity, attribute) for entity in getattr(env.state(), entities)] == [(0, 0), (6, 11)]
     after_reset = window()
     env.render()
     assert np.array_equal(after_reset, window())
@@ -621,15 +623,18 @@ def test_panel_state_of_live_taxi_with_empty_tank():
     env.reset(seed=0)
     state = env.state()
     taxi = state.taxis[0]
-    taxi.location = (0, 2)  # an F station, so an empty taxi is alive
+    station = (0, 2)  # an F station, so an empty taxi is alive
     renderer = env.unwrapped._MultiTaxiEnv__renderer
     x, y = renderer.taxi_xy[0]
     columns = []
-    for taxi.engine_on, taxi.fuel in [(True, 10), (True, 0), (False, 10), (False, 0)]:
+    for taxi.location, taxi.engine_on, taxi.fuel in [(station, True, 10), (station, True, 0), (station, False, 10),
+                                                     (station, False, 0), ((0, 0), True, 0)]:
         env.unwrapped.set_state(state)
         columns.append(env.render()[y:y + renderer.rh, round(x + renderer.xt['state']):])
-    driving, empty, off, off_and_empty = columns
+    driving, empty, off, off_and_empty, dead = columns
     assert not np.array_equal(driving, empty)
+    label = np.s_[:, round(0.8 * renderer.rh):]  # without the icon, which only a dead taxi has
+    assert not np.array_equal(empty[label], dead[label])
     assert np.array_equal(off, off_and_empty)
 
 
