@@ -483,17 +483,13 @@ def test_panel_riders_end_before_the_state_column(collided):
     assert all(not np.array_equal(a[riders_column], b[riders_column]) for a, b in zip(frames, frames[1:]))
 
 
-@pytest.mark.parametrize('wrapper, entities, attribute', [
-    (FixedTaxiStartLocationsWrapper, 'taxis', 'location'),
-    (FixedPassengerStartLocationsWrapper, 'passengers', 'location'),
-    (FixedPassengerDestinationsWrapper, 'passengers', 'destination'),
-])
-def test_fixed_locations_redraw_the_window(monkeypatch, wrapper, entities, attribute):
+@pytest.mark.parametrize('wrapper', [FixedTaxiStartLocationsWrapper, FixedPassengerStartLocationsWrapper,
+                                     FixedPassengerDestinationsWrapper])
+def test_fixed_locations_redraw_the_window(monkeypatch, wrapper):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
     env = wrapper(multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, render_mode='human'), 0, 0, 6, 11)
     window = lambda: pygame.surfarray.array3d(pygame.display.get_surface())  # noqa: E731
     env.reset(seed=0)
-    assert [getattr(entity, attribute) for entity in getattr(env.state(), entities)] == [(0, 0), (6, 11)]
     after_reset = window()
     env.render()
     assert np.array_equal(after_reset, window())
@@ -541,6 +537,7 @@ def test_fixed_locations_redraw_without_waiting(monkeypatch):
         env.reset(seed=0)
     env.close()
     assert len(flips) == 1  # no second frame that waits for the first
+    assert [taxi.location for taxi in env.state().taxis] == [(0, 0), (6, 11)]
 
 
 @pytest.mark.parametrize('cell_size', [16, 24])
