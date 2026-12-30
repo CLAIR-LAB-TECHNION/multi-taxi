@@ -917,7 +917,7 @@ class Renderer:
         self.m = margin(cell_size)
         mapimg = build_background(env.domain_map, cell_size)
         mw, mh = mapimg.size
-        side_panel = side_panel and mh >= PAD + 2.2 * 14  # room for the header and one row of text
+        side_panel = side_panel and mh >= PAD + 2.2 * 12  # room for the header and one legible row
         self.layout = 'side' if side_panel else 'map'
         width = mw
         if side_panel:

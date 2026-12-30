@@ -83,7 +83,7 @@ def test_frame_shape(domain_map, cell_size, side_panel):
     height, width = len(domain_map) - 2, (len(domain_map[0]) - 1) // 2
     map_height, map_width = (n * cell_size + 2 * margin(cell_size) for n in (height, width))
     assert is_image(frame) and frame.shape[0] == map_height
-    side_panel = side_panel and map_height > 40  # lower maps have no panel
+    side_panel = side_panel and map_height > 36  # lower maps have no panel
     assert frame.shape[1] > map_width if side_panel else frame.shape[1] == map_width
     if side_panel:  # the first panel row fits in the frame
         renderer = env.unwrapped._MultiTaxiEnv__renderer
@@ -542,10 +542,11 @@ def test_fixed_locations_redraw_without_waiting(monkeypatch):
     assert len(flips) == 1  # no second frame that waits for the first
 
 
-def test_panel_headers_fit_their_columns():  # on the lowest map with a panel, which has the narrowest columns
+@pytest.mark.parametrize('cell_size', [23, 24])  # 23 is the smallest with a panel on this map
+def test_panel_headers_fit_their_columns(cell_size):
     env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, domain_map=['+---+', '| : |', '+---+'],
                                      max_capacity=1, max_fuel=10, max_steps=10, pickup_order=[1, 0],
-                                     render_mode='rgb_array', render_cell_size=25, render_side_panel=True)
+                                     render_mode='rgb_array', render_cell_size=cell_size, render_side_panel=True)
     env.reset(seed=0)
     frame = env.render()
     renderer = env.unwrapped._MultiTaxiEnv__renderer
