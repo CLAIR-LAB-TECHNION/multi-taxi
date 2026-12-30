@@ -497,7 +497,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.agents = self.possible_agents.copy()
 
         # get all observations
-        observations = self.__observe_all()
+        observations = self._observe_agents(self.agents)
 
         if self.render_mode == 'human':
             self.__show(self.metadata['render_fps'])
@@ -532,7 +532,7 @@ class MultiTaxiEnv(ParallelEnv):
         self.__state = new_state
 
         # get new observations according to the current state
-        obs = self.__observe_all()
+        obs = self._observe_agents(self.agents)
 
         # remove done agents from live agents list
         for taxi_name, done in terms.items():
@@ -650,7 +650,7 @@ class MultiTaxiEnv(ParallelEnv):
         Returns:
             a dictionary for all agent observations.
         """
-        return self.__observe_all()
+        return self._observe_agents(self.agents)
 
     def get_observation_meanings(self, agent):
         """
@@ -1379,14 +1379,14 @@ class MultiTaxiEnv(ParallelEnv):
         # change action lists to dictionaries with index keys for readability
         return {taxi: {i: action for i, action in enumerate(actions_dict[taxi])} for taxi in actions_dict}
 
-    def __observe_all(self):
-        # draw the map once per renderer of the live agents
-        renderers = {self.__observation_renderers[agent] for agent in self.agents
+    def _observe_agents(self, agents):
+        # draw the map once per renderer of the given agents
+        renderers = {self.__observation_renderers[agent] for agent in agents
                      if agent in self.__observation_renderers}
         frames = {renderer: renderer.draw(self.__state, self.__dead_taxi_names()) for renderer in renderers}
 
         taxis = self.__state.taxi_by_name
-        return {agent: self.__observe(taxis[agent], frames) for agent in self.agents}
+        return {agent: self.__observe(taxis[agent], frames) for agent in agents}
 
     def __observe(self, taxi, frames):
         obs_type = self.observation_type[taxi.name]
