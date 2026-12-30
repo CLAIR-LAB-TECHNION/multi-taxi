@@ -508,6 +508,10 @@ class MultiTaxiEnv(ParallelEnv):
     def seed(self, seed=None):
         self._np_random, self._np_random_seed = seeding.np_random(seed)
 
+    @property
+    def np_random(self):
+        return self._np_random
+
     def step(self, actions: dict):
         """
         all taxis act at the same time. what a taxi can pick up or drop off depends on the state before the step, so a
