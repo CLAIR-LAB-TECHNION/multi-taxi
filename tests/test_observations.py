@@ -117,20 +117,23 @@ def check_observation_space_validity(taxi_env_params, expected_observation_space
 
 
 def test_symbolic_observation_values():
-    env = multi_taxi_v0.parallel_env(num_taxis=2, max_fuel=20, max_steps=30, can_see_other_taxi_info=True)
-    obs, _ = env.reset(options={'taxi_locations': [(1, 2), (3, 4)], 'passenger_locations': [(5, 6)],
+    env = multi_taxi_v0.parallel_env(num_taxis=3, max_fuel=20, max_steps=30, can_see_other_taxi_info=True,
+                                     observation_type=['symbolic', 'symbolic', 'mixed'])
+    obs, _ = env.reset(options={'taxi_locations': [(1, 2), (3, 4), (4, 5)], 'passenger_locations': [(5, 6)],
                                 'passenger_destinations': [(2, 7)]})
-    taxi_0, taxi_1 = [1, 2, 20, 30, 0], [3, 4, 20, 30, 0]  # location, fuel, steps, dead
-    passenger = [5, 6, 2, 7, 0, 0, 0]  # location, destination, arrived, in each taxi
-    assert obs['taxi_0'].tolist() == taxi_0 + taxi_1 + passenger
-    assert obs['taxi_1'].tolist() == taxi_1 + taxi_0 + passenger
+    taxi_0, taxi_1, taxi_2 = [[*loc, 20, 30, 0] for loc in [(1, 2), (3, 4), (4, 5)]]  # location, fuel, steps, dead
+    passenger = [5, 6, 2, 7, 0, 0, 0, 0]  # location, destination, arrived, in each taxi
+    assert obs['taxi_0'].tolist() == taxi_0 + taxi_1 + taxi_2 + passenger
+    assert obs['taxi_1'].tolist() == taxi_1 + taxi_0 + taxi_2 + passenger
+    assert obs['taxi_2']['symbolic'].tolist() == taxi_2 + taxi_0 + taxi_1 + passenger
 
 
 def test_taxi_status_observations():
     env = multi_taxi_v0.parallel_env(**test_env_cfgs['two_taxi_steps_limit'], max_fuel=[2, None],
-                                     has_engine_control=True, engine_off_on_empty_tank=True)
+                                     has_engine_control=True, engine_off_on_empty_tank=True, can_collide=[False, True])
     obs, _ = env.reset()
     meanings = {agent: env.unwrapped.get_observation_meanings(agent) for agent in env.possible_agents}
+    assert 'is_dead' not in meanings['taxi_1']  # it has nobody to collide with
 
     # the remaining steps and fuel of taxi_0 seen by itself and by taxi_1 count down to 0 and stay there after it dies
     for remaining in [2, 1, 0, 0]:
@@ -172,8 +175,8 @@ def test_pickup_only_picked_up_observation():
 
 
 def test_delivery():
-    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: -2}, None], passenger_fumble=True,
-                                     clear_dead_taxis=True)
+    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table=[{Event.STEP: -2, Event.OBJECTIVE: 10}, None],
+                                     passenger_fumble=True, clear_dead_taxis=True, no_intermediate_dropoff=True)
     env.reset(options={'taxi_locations': [(0, 0), (1, 0)], 'passenger_locations': [(1, 0)],
                        'passenger_destinations': [(2, 0)]})
     meanings = env.unwrapped.get_observation_meanings('taxi_0')
@@ -185,4 +188,4 @@ def test_delivery():
         obs, rewards, *_ = env.step({'taxi_0': 0, 'taxi_1': actions[action]})
         assert [obs[agent][status].tolist() for agent in env.possible_agents] == [expected] * 2
     assert env.agents == []
-    assert rewards == {'taxi_0': -2, 'taxi_1': 99}  # of the dropoff
+    assert rewards == {'taxi_0': 8, 'taxi_1': 99}  # of the dropoff

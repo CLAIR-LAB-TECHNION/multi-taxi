@@ -107,6 +107,7 @@ def test_gym_env_taxi_methods():
     assert not env.objective_achieved() and not env.env_done()
     state.passengers[0].location = state.passengers[0].destination
     assert env.objective_achieved(state) and env.env_done(state)
+    assert env.state() != state  # it was a copy
 
 
 def test_gym_make():
