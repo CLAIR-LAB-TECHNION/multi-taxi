@@ -116,16 +116,19 @@ def test_events_of_fuel_and_engine_actions():
         ('north', Event.MOVE, Event.HIT_OBSTACLE),
         ('engine_on', Event.ENGINE_ALREADY_ON),  # uses the last fuel
         ('south', Event.MOVE, Event.USE_ENGINE_WHILE_NO_FUEL),
-        ('refuel', Event.REFUEL),
         ('engine_off', Event.TURN_ENGINE_OFF),
+        ('engine_on', Event.USE_ENGINE_WHILE_NO_FUEL),
+        ('refuel', Event.REFUEL),
         ('standby', Event.STANDBY_ENGINE_OFF),
         ('south', Event.MOVE, Event.USE_ENGINE_WHILE_OFF),
         ('engine_on', Event.TURN_ENGINE_ON),
         ('standby', Event.STANDBY_ENGINE_ON),
+        ('engine_off', Event.TURN_ENGINE_OFF),
     ]:
         _, reward, *_, info = env.step(env.get_action_map()[action])
         assert info['events'] == [Event.STEP, *events]
         assert reward == sum(event.value for event in info['events'])
+    assert env.state().taxis[0].fuel == 2  # after the refuel, only engine_on and standby used fuel
 
 
 def test_swap_collision():
@@ -216,7 +219,7 @@ def test_non_collider():
 
 def test_taxi_is_cleared_after_the_step_it_dies_on():
     env = multi_taxi_v0.parallel_env(num_taxis=3, can_collide=True, clear_dead_taxis=True, max_fuel=[1, 9, 9],
-                                     max_steps=[1, 9, 9])
+                                     max_steps=[1, 9, 9], can_see_other_taxi_info=True, engine_off_on_empty_tank=True)
     env.reset()
     s = env.state()
     s.taxis[0].location = (0, 0)
@@ -224,15 +227,19 @@ def test_taxi_is_cleared_after_the_step_it_dies_on():
     s.taxis[2].location = (3, 0)
     env.set_state(s)
 
-    env.step({'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 1})  # taxi_0 collides on its last fuel and step
+    *_, infos = env.step({'taxi_0': 0, 'taxi_1': 1, 'taxi_2': 1})  # taxi_0 collides on its last fuel and step
     assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+    assert infos['taxi_0']['events'] == [Event.STEP, Event.MOVE, Event.COLLISION, Event.STUCK_WITHOUT_FUEL,
+                                         Event.OUT_OF_TIME]
+    assert env.state().taxis[0].engine_on  # it has no engine control
 
-    env.step({'taxi_2': 1})  # into the cell of the cleared taxis
+    obs, *_ = env.step({'taxi_2': 1})  # into the cell of the cleared taxis
     assert [taxi.collided for taxi in env.state().taxis] == [True, True, False]
+    assert obs['taxi_2'][:15].tolist() == [1, 0, 7, 7, 0] + [1, 0, 0, 0, 1] + [1, 0, 8, 8, 1]  # still sees them
 
 
 def test_specific_pickup_and_dropoff_two_digit_passenger_id():
-    env = multi_taxi_v0.parallel_env(num_passengers=11, specify_passenger_pickup=True,
+    env = multi_taxi_v0.parallel_env(num_passengers=11, max_capacity=2, specify_passenger_pickup=True,
                                      specify_passenger_dropoff=True)
     env.reset(seed=0)
     s = env.state()
@@ -241,13 +248,16 @@ def test_specific_pickup_and_dropoff_two_digit_passenger_id():
         p.location = (4, 4)
     s.passengers[10].location = (0, 0)
     s.passengers[10].destination = (1, 1)
-    s.passengers[1].location = (0, 0)
+    s.passengers[1].location = s.passengers[2].location = (0, 0)
     s.taxis[0].pick_up(s.passengers[1])
     env.unwrapped.set_state(s)
     action_map = env.unwrapped.get_action_map('taxi_0')
 
     _, _, _, _, infos = env.step({'taxi_0': action_map['pickup10']})
     assert infos['taxi_0']['pickup_success']
+
+    _, _, _, _, infos = env.step({'taxi_0': action_map['pickup2']})
+    assert not infos['taxi_0']['pickup_success']  # the taxi is full
 
     _, _, _, _, infos = env.step({'taxi_0': action_map['dropoff10']})
     assert infos['taxi_0']['dropoff_success']
@@ -388,11 +398,11 @@ def test_heading_is_display_only():
 @pytest.mark.parametrize('config, event, reward', [
     ({'max_fuel': [1, 10]}, Event.STUCK_WITHOUT_FUEL, -101),
     ({'max_fuel': [1, 10], 'can_refuel_on_empty': True, 'fuel_type': FuelType.GAS}, Event.STUCK_WITHOUT_FUEL, -101),
-    ({'max_steps': [1, 10], 'reward_table': {Event.OUT_OF_TIME: -10}}, Event.OUT_OF_TIME, -11),
+    ({'max_steps': [1, 10]}, Event.OUT_OF_TIME, -11),
 ])
 def test_dead_taxi_does_not_repeat_its_death_event(config, event, reward):
     # taxi_1 outlives taxi_0, so the episode continues with a dead taxi
-    env = multi_taxi_v0.parallel_env(num_taxis=2, **config)
+    env = multi_taxi_v0.parallel_env(num_taxis=2, reward_table={Event.OUT_OF_TIME: -10, Event.DEAD: -5}, **config)
     env.reset(options={'taxi_locations': [(0, 2)]})  # an "F" station
 
     _, rewards, _, _, infos = env.step({'taxi_0': 1, 'taxi_1': 0})  # taxi_0 bumps into the wall and stays
@@ -401,13 +411,13 @@ def test_dead_taxi_does_not_repeat_its_death_event(config, event, reward):
 
     _, rewards, _, _, infos = env.step({'taxi_0': 0, 'taxi_1': 0})
     assert infos['taxi_0']['events'] == [Event.DEAD]
-    assert rewards['taxi_0'] == -1
+    assert rewards['taxi_0'] == -5
 
 
 def test_rider_stays_in_dead_taxi_by_default():
-    env = multi_taxi_v0.parallel_env(max_steps=1)
+    env = multi_taxi_v0.parallel_env(num_taxis=2, max_steps=1, passenger_fumble=[None, True])
     env.reset(options={'taxi_locations': [(0, 0)], 'passenger_locations': [(0, 0)]})
-    env.step({'taxi_0': 4})  # pickup
+    env.step({'taxi_0': 4, 'taxi_1': 0})  # taxi_0 picks up
     assert env.state().passengers[0].in_taxi
 
 
@@ -450,7 +460,9 @@ def test_transition_probabilities():
     env = multi_taxi_v0.parallel_env(num_taxis=2, stochastic_actions={'north': {'north': 0.75, 'west': 0.25}})
     env.reset()
     transitions = env.unwrapped.state_action_transitions(env.state(), {'taxi_0': 1, 'taxi_1': 1})
-    assert sorted(prob for *_, prob in transitions) == [0.0625, 0.1875, 0.1875, 0.5625]
+    assert sorted((*[info['performed_transition'] for info in infos.values()], prob)
+                  for *_, infos, prob in transitions) == [
+        ('north', 'north', 0.5625), ('north', 'west', 0.1875), ('west', 'north', 0.1875), ('west', 'west', 0.0625)]
 
 
 def test_generic_pickup_takes_lowest_allowed_id_until_full():
@@ -496,21 +508,24 @@ def test_action_dict_order_does_not_matter():
     ('pickup1', 'pickup0', (0, 1), False),  # passenger 1 was not in a taxi before the step
     ('dropoff1', 'pickup0', (0, 1), True),  # passenger 1 was in a taxi before the step
     ('dropoff1', 'dropoff0', (0, 0), False),  # passenger 1 had not arrived before the step
+    ('dropoff1', 'pickup', (0, 1), False),
+    ('dropoff1', 'dropoff', (0, 0), False),
 ])
 def test_same_step_actions_do_not_depend_on_taxi_ids(first, second, first_action, second_action, destination,
                                                      second_success):
+    names = {first: first_action, second: second_action}
+    specific = [names[taxi][-1].isdigit() for taxi in range(2)]
     env = multi_taxi_v0.parallel_env(num_taxis=2, num_passengers=2, pickup_order=[1, 0], dropoff_order=[1, 0],
-                                     specify_passenger_pickup=True, specify_passenger_dropoff=True)
+                                     specify_passenger_pickup=specific, specify_passenger_dropoff=specific)
     env.reset(options={'taxi_locations': [(0, 0)] * 2, 'passenger_locations': [(0, 0)] * 2,
                        'passenger_destinations': [destination] * 2})
     s = env.state()
-    names = {first: first_action, second: second_action}
-    for taxi, name in names.items():
-        if name.startswith('dropoff'):
-            s.taxis[taxi].pick_up(s.passengers[int(name[-1])])
+    for taxi, passenger in (first, 1), (second, 0):
+        if names[taxi] != f'pickup{passenger}':  # a taxi that does not pick up its passenger starts with it
+            s.taxis[taxi].pick_up(s.passengers[passenger])
     env.unwrapped.set_state(s)
 
     infos = env.step({f'taxi_{taxi}': env.unwrapped.get_action_map(f'taxi_{taxi}')[name]
                       for taxi, name in names.items()})[-1]
     assert infos[f'taxi_{first}'][f'{first_action[:-1]}_success']
-    assert infos[f'taxi_{second}'][f'{second_action[:-1]}_success'] == second_success
+    assert infos[f'taxi_{second}'][f'{second_action.rstrip("01")}_success'] == second_success
