@@ -63,6 +63,22 @@ def test_ansi_map_and_status():
                           'Passenger dropoff order: [0, 1]', 'Env done: False']
 
 
+def test_ansi_map_letters_and_taxis():
+    env = multi_taxi_v0.parallel_env(num_taxis=4, num_passengers=3, max_steps=[9, 9, 9, 1], clear_dead_taxis=True,
+                                     domain_map=['+-----------+', '| : : : : : |', '+-----------+'], render_mode='ansi')
+    env.reset(options={'taxi_locations': [(0, 0), (0, 1), (0, 2), (0, 3)],
+                       'passenger_locations': [(0, 0), (0, 2), (0, 4)],
+                       'passenger_destinations': [(0, 5), (0, 1), (0, 4)]})
+    env.step({'taxi_0': 0, 'taxi_1': 0, 'taxi_2': 4, 'taxi_3': 0})  # taxi_2 picks up, taxi_3 dies
+    cells = [colorize('P', 'yellow', highlight=True),  # black letters on taxi_0 and taxi_1
+             colorize('D', 'red', highlight=True),
+             colorize(' ', 'white', highlight=True),  # taxi_2 with its rider
+             ' ',  # the cleared taxi_3
+             ' ',  # the arrived passenger
+             colorize('D', 'yellow')]
+    assert env.render().splitlines()[1] == f'|{":".join(cells)}|'
+
+
 @pytest.mark.parametrize('pickup_only', [False, True])
 def test_status_shows_destinations_unless_pickup_only(pickup_only):
     env = multi_taxi_v0.parallel_env(pickup_only=pickup_only, render_mode='ansi')
