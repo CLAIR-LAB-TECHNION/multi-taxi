@@ -60,7 +60,11 @@ class SingleTaxiWrapper(gymnasium.Env):
                 for new_state, *rets, prob in self._env.state_action_transitions(state, {self._taxi: action})]
 
     def observe_all(self):
-        return self._env.unwrapped._observe_agents([self._taxi])[self._taxi]  # also if the taxi is not live
+        env = self._env.unwrapped
+        live_agents, env.agents = env.agents, [self._taxi]  # observe the taxi even if it is not live
+        observation = self._env.observe_all()[self._taxi]
+        env.agents = live_agents
+        return observation
 
     def get_observation_meanings(self):
         return self._env.get_observation_meanings(self._taxi)
