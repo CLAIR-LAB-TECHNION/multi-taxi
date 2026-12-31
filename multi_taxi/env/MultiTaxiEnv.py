@@ -406,6 +406,13 @@ class MultiTaxiEnv(ParallelEnv):
         self.observation_type = self.__per_taxi_single_or_list(observation_type, ObservationType,
                                                                config.DEFAULT_OBSERVATION_TYPE)
 
+        self.field_of_view = {  # FOV used only if image observation is required
+            k: fov if self.observation_type[k] in [ObservationType.IMAGE, ObservationType.MIXED] else 0
+            for k, fov in self.__per_taxi_single_or_list(field_of_view, int, config.DEFAULT_FIELD_OF_VIEW).items()
+        }
+
+        self._check_int_field_values()
+
         # pygame renderers for image observations and for the "human" and "rgb_array" render modes
         render_cell_size = self.__single_value_config(render_cell_size, int, config.DEFAULT_RENDER_CELL_SIZE)
         observation_cell_size = self.__per_taxi_single_or_list(observation_cell_size, int,
@@ -432,12 +439,6 @@ class MultiTaxiEnv(ParallelEnv):
             for k, is_aware in self.__per_taxi_single_or_list(can_see_other_taxi_info, bool,
                                                               config.DEFAULT_CAN_SEE_OTHER_TAXI_INFO).items()
         }
-        self.field_of_view = {  # FOV used only if image observation is required
-            k: fov if self.observation_type[k] in [ObservationType.IMAGE, ObservationType.MIXED] else 0
-            for k, fov in self.__per_taxi_single_or_list(field_of_view, int, config.DEFAULT_FIELD_OF_VIEW).items()
-        }
-
-        self._check_int_field_values()
 
         # useful value to check if fuel and timestep considerations are required
         self.infinite_fuel = {taxi: f == float('inf') for taxi, f in self.max_fuel.items()}
