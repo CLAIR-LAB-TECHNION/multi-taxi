@@ -167,11 +167,9 @@ def test_state_change_changes_frame(entities, attribute, value, in_panel, side_p
     state = env.state()
     setattr(getattr(state, entities)[0], attribute, value)
     env.unwrapped.set_state(state)
-    changed = env.render() != frame
-    if side_panel:
-        assert map_and_panel(env, changed)[1].any() == in_panel
-    else:
-        assert changed.any()
+    map_changed, panel_changed = (part.any() for part in map_and_panel(env, env.render() != frame))
+    assert map_changed == (not side_panel or attribute not in ('fuel', 'remaining_steps'))  # only the panel shows them
+    assert panel_changed == (side_panel and in_panel)
 
 
 @pytest.mark.parametrize('side_panel', [False, True])
@@ -555,6 +553,7 @@ def test_fixed_locations_redraw_without_waiting(monkeypatch):
         env.reset(seed=0)
     env.close()
     assert len(flips) == 1  # no second frame that waits for the first
+    assert [taxi.location for taxi in env.state().taxis] == [(0, 0), (6, 11)]
 
 
 @pytest.mark.parametrize('cell_size', [16, 24])
@@ -637,15 +636,18 @@ def test_panel_state_of_live_taxi_with_empty_tank():
     env.reset(seed=0)
     state = env.state()
     taxi = state.taxis[0]
-    taxi.location = (0, 2)  # an F station, so an empty taxi is alive
+    station = (0, 2)  # an F station, so an empty taxi is alive
     renderer = env.unwrapped._MultiTaxiEnv__renderer
     x, y = renderer.taxi_xy[0]
     columns = []
-    for taxi.engine_on, taxi.fuel in [(True, 10), (True, 0), (False, 10), (False, 0)]:
+    for taxi.location, taxi.engine_on, taxi.fuel in [(station, True, 10), (station, True, 0), (station, False, 10),
+                                                     (station, False, 0), ((0, 0), True, 0)]:
         env.unwrapped.set_state(state)
         columns.append(env.render()[y:y + renderer.rh, round(x + renderer.xt['state']):])
-    driving, empty, off, off_and_empty = columns
+    driving, empty, off, off_and_empty, dead = columns
     assert not np.array_equal(driving, empty)
+    label = np.s_[:, round(0.8 * renderer.rh):]  # without the icon, which only a dead taxi has
+    assert not np.array_equal(empty[label], dead[label])
     assert np.array_equal(off, off_and_empty)
 
 
