@@ -75,6 +75,7 @@ def test_single_taxi_wrapper_shares_seed():
     assert env.np_random_seed == 10
     env.reset(seed=12)
     assert p_env.unwrapped._np_random_seed == 12
+    assert p_env.unwrapped.np_random is env.np_random
 
 
 def test_gym_env_metadata():
