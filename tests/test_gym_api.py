@@ -92,12 +92,12 @@ def test_gym_env_metadata():
 
 
 def test_gym_env_taxi_methods():
-    p_env = multi_taxi_v0.parallel_env(num_taxis=1)
+    p_env = multi_taxi_v0.parallel_env(num_taxis=1, max_steps=1, clear_dead_taxis=True, observation_type='mixed')
     p_env.reset(options={'taxi_locations': [(0, 0)]})
     env = SingleTaxiWrapper(p_env)
     state = env.state()
 
-    assert np.array_equal(env.observe_all(), p_env.observe_all()['taxi_0'])
+    np.testing.assert_equal(env.observe_all(), p_env.observe_all()['taxi_0'])
     assert env.get_observation_meanings() == p_env.get_observation_meanings('taxi_0')
 
     [transition] = env.state_action_transitions(state, 0)
@@ -109,6 +109,12 @@ def test_gym_env_taxi_methods():
     state.passengers[0].location = state.passengers[0].destination
     assert env.objective_achieved(state) and env.env_done(state)
     assert env.state() != state  # it was a copy
+
+    last_observation = env.step(0)[0]
+    np.testing.assert_equal(env.observe_all(), last_observation)
+    env.set_state(env.state())  # the taxi is dead and cleared
+    np.testing.assert_equal(env.observe_all(), last_observation)
+    assert p_env.observe_all() == {}
 
 
 def test_gym_make():

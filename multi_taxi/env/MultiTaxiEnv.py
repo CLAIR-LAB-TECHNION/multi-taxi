@@ -641,15 +641,18 @@ class MultiTaxiEnv(ParallelEnv):
         self.__state = state
         self.agents = self.__live_agents(state)
 
-    def observe_all(self):
+    def observe_all(self, agents=None):
         """
         gets all agent observations for the current state.
         This is an API exposure of an inner method.
 
+        Args:
+            agents: a list of the agents to observe, which need not be live. by default all live agents.
+
         Returns:
             a dictionary for all agent observations.
         """
-        return self.__observe_all()
+        return self.__observe_all(agents)
 
     def get_observation_meanings(self, agent):
         """
@@ -1378,14 +1381,15 @@ class MultiTaxiEnv(ParallelEnv):
         # change action lists to dictionaries with index keys for readability
         return {taxi: {i: action for i, action in enumerate(actions_dict[taxi])} for taxi in actions_dict}
 
-    def __observe_all(self):
-        # draw the map once per renderer of the live agents
-        renderers = {self.__observation_renderers[agent] for agent in self.agents
+    def __observe_all(self, agents=None):
+        agents = self.agents if agents is None else agents
+        # draw the map once per renderer of the observed agents
+        renderers = {self.__observation_renderers[agent] for agent in agents
                      if agent in self.__observation_renderers}
         frames = {renderer: renderer.draw(self.__state, self.__dead_taxi_names()) for renderer in renderers}
 
         taxis = self.__state.taxi_by_name
-        return {agent: self.__observe(taxis[agent], frames) for agent in self.agents}
+        return {agent: self.__observe(taxis[agent], frames) for agent in agents}
 
     def __observe(self, taxi, frames):
         obs_type = self.observation_type[taxi.name]
